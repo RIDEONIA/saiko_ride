@@ -18,6 +18,8 @@ small{display:block;margin-top:6px}
 #stage .grid div{background:#10241fcc;padding:3px 4px;font-size:.6rem;white-space:nowrap}
 #stage .grid b{font-size:1.35rem}
 #map{position:absolute;right:4px;bottom:4px;width:48%;border:2px solid #fff;box-sizing:border-box}
+.row{display:flex;gap:4px;margin-top:6px}
+.row button{flex:1;margin:0;padding:11px 1px;font-size:.8rem;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -30,17 +32,20 @@ small{display:block;margin-top:6px}
 </div>
 <canvas id="map" width="720" height="720" aria-label="彩湖の地図"></canvas>
 </div>
-<div><button id="shot">写真を撮る</button> <button id="save">走行データを保存する</button></div>
+<div class="row"><button id="go">スタート</button><button id="demo">デモ走行</button><button id="shot">写真を撮る</button></div>
+<div class="row"><button id="bt">トレーナー接続</button><button id="bh">心拍計接続</button><button id="bc">ケイデンス接続</button></div>
+<p id="hint" hidden>↓ 下の欄に体重を入力してください</p>
+<p id="msg" role="status">機器を接続して「スタート」を押してください。</p>
+<div style="margin-top:75vh"><label>体重 kg <input id="kg" type="number" value="67"></label></div>
+<dialog id="paused" style="background:#1d3a32;color:#eef6f1;border:1px solid #93a8a2;border-radius:12px">
+<p>一時停止中です</p><button id="resume">継続する</button> <button id="save">保存する</button>
+</dialog>
 <dialog id="done" style="background:#1d3a32;color:#eef6f1;border:1px solid #93a8a2;border-radius:12px;max-width:300px">
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <p>写真はStravaに自動では付けられません。「写真を保存」のあと、Stravaの記録を開いて追加してください。</p>
 <button id="pics">写真を保存</button> <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small>衛星写真：Esri, Maxar, Earthstar Geographics／地理院タイル　<a style="color:#ffd23f" href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/12887/29092">写真の接続テスト</a>　版16</small>
-<button id="go">スタート</button><button id="demo">デモ走行</button>
-<p id="msg" role="status">機器を接続して「スタート」を押してください。</p>
-<button id="bt">トレーナー接続</button><button id="bh">心拍計接続</button><button id="bc">ケイデンス接続</button>
-<label>体重 kg <input id="kg" type="number" value="67"></label>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">衛星写真：Esri, Maxar, Earthstar Geographics／地理院タイル　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/12887/29092">写真の接続テスト</a>　版17</small>
 <script>
 const $=id=>document.getElementById(id);
 const S={pow:null,cad:null,hr:null}, seen={};
@@ -166,16 +171,17 @@ const teams=[];
  ['道満おーるすたー','#111111','でゆらえす でいぷりむ ふじひる えあろ あーれん すぷりん',[4.0,4.2,4.4,4.6,4.8,5.0]],
  ['秋ヶ瀬へいたんず','#2450c8','ぽたじろう おいかぜ むかいや のぼりん ろーでい つきいち',[1.6,3.9,2.4,3.3,4.4,2.8]]
 ].forEach(([name,color,names,w,female],k)=>{
-  const members=names.split(' ').map((m,i)=>rider1(name,m,w[i],color,'#fff',0,-.6,female?{female,kg:45+(i*5)%15}:{}));
+  const ftp=[200,165,130,285,240][k];
+  const members=names.split(' ').map((m,i)=>{const kg=female?45+(i*5)%15:k===3?58+(i*2)%10:58+(i*7)%18;return rider1(name,m,(ftp+(i%3-1)*4)/kg,color,'#fff',0,-.6,{female,kg,fix:true})});
   const avg=w.reduce((a,b)=>a+b)/w.length;
-  const team={s:80+k*LAP/5,members,speed:speedFor(avg*.85,62)*1.06,timer:k*3};
+  const team={s:80+k*LAP/5,members,speed:speedFor(ftp/62,62)*1.06,timer:k*3};
   members.forEach((n,i)=>{n.back=i*2.2;n.s=wrap(team.s-n.back)});teams.push(team);
 });
 const SOLO=('ぺだるん まわすぞう さかのぼる かぜきりお ぐいぐい ちぎりん くだりん ろんぐお あしどめ はんがの ぎあまる ぼとるん ごぼうぬ きれあじ ねばるん らすとん きゃりぱ はぶぶ くらんく くりんちゃ さいこん すてむん べありん でいれら とるくれん につぷる びんでいん ふおーく りむりむ ばるぶ ぶらけと りむうち ちゆぶら たいやん あるて ばーてぷ びーびー まんぷく ゆるぽさぎ').split(' ');
 SOLO.forEach((name,i)=>{const [c,t]=JERSEY[i%JERSEY.length];
   rider1('',name,Math.round((1+3.9*((i*17)%SOLO.length)/(SOLO.length-1))*10)/10,c,t,25+i*LAP/SOLO.length,rnd(-1.6,1.6))});
 [['ぽがちゃり',6.4,'SI',66,'#f4f4f4','#d6212f'],['れむれむこ',5.8,'BE',61,'#29a8d8','#fff'],['かんちえーら',5.6,'CH',81,'#d6212f','#fff'],['びんびご',5.5,'DK',60,'#222','#ffd23f'],
- ['さくせす',5.2,'GB',70,'#e85d9a','#222'],['まちぷーる',5.7,'NL',75,'#24307a','#f08a00'],['ふぁんふぁん',5.4,'FR',68,'#f2c500','#222'],['ちぇれすて',1.6,'IT',57,'#7fd4c8','#222']]
+ ['さくせす',5.2,'GB',70,'#e85d9a','#222'],['まちぷーる',5.7,'NL',75,'#24307a','#f08a00'],['ふぁんある',5.4,'FR',68,'#f2c500','#222'],['ちぇれすて',1.6,'IT',57,'#7fd4c8','#222']]
 .forEach(([name,wkg,cc,kg,c,t],i)=>rider1('',name,wkg,c,t,150+i*LAP/8,rnd(-1.6,1.6),{cc,kg,fix:true}));
 /* 走行：チームは一列で、15秒ごとに先頭が交代して最後尾へ */
 const slope=s=>{const q=grade(s);return q>0?.7:q<0?1.25:1};
@@ -238,7 +244,9 @@ function poly(world,color){ /* 各点は [東, 北, 高さ] */
   g.beginPath();o.forEach((p,i)=>g[i?'lineTo':'moveTo'](W/2+p[0]*F/p[1],HOR+(eye-p[2])*F/p[1]));
   g.fillStyle=color;g.fill();
 }
-const clear=trees.filter(t=>Math.hypot(t.p[0]-mid[0][0],t.p[1]-mid[0][1])>90&&pts.every(q=>Math.hypot(t.p[0]-q[0],t.p[1]-q[1])>8));
+const ends=[[mid[0],unit(mid[10],mid[0])],[mid[mid.length-1],unit(mid[mid.length-11],mid[mid.length-1])]];
+const okTree=p=>ends.every(([e,h])=>{const x=p[0]-e[0],y=p[1]-e[1],ahead=x*h[0]+y*h[1];return Math.hypot(x,y)>90&&!(ahead>0&&ahead<350&&Math.abs(x*h[1]-y*h[0])<35)})&&pts.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>14);
+const clear=trees.filter(t=>okTree(t.p));
 /* 風（模擬）：from は吹いてくる方角（度） */
 const wind={from:Math.floor(Math.random()*8)*45,ms:1+Math.random()*4};
 setInterval(()=>{wind.from=(wind.from+(Math.random()-.5)*30+360)%360;wind.ms=Math.min(7,Math.max(.5,wind.ms+(Math.random()-.5)))},20000);
@@ -252,7 +260,7 @@ function drawWind(){
   g.translate(W-48,44);g.rotate(Math.atan2(right,along)); /* 矢印の上が進行方向 */
   g.beginPath();g.moveTo(0,-30);g.lineTo(16,-6);g.lineTo(6,-6);g.lineTo(6,28);g.lineTo(-6,28);g.lineTo(-6,-6);g.lineTo(-16,-6);g.fillStyle='#ffd23f';g.fill();g.restore();
 }
-/* 道沿いの草（高さ約30cm）：風下へなびく */
+/* 道沿いの草（高さ約50cm）：風下へなびく */
 function drawGrass(){
   const a=wind.from*Math.PI/180,k=Math.min(wind.ms/7,1),wx=-Math.sin(a),wy=-Math.cos(a),now=performance.now()/1000;
   const P=(x,y,h)=>{const c=toCam([x,y]);return c[1]<2?null:[W/2+c[0]*F/c[1],HOR+(eye-h)*F/c[1]]};
@@ -261,7 +269,7 @@ function drawGrass(){
     const s=i*.7,h=elev(s);if(h>eye)continue;
     for(const m of [3.25,-3.25]){
       const j=((i*7919+(m>0?0:13))%10)/10,[x,y]=side(s,m+(j-.5)*.4),z=toCam([x,y])[1];if(z<2||z>55)continue;
-      const lean=k*(.24+.07*Math.sin(now*(3+5*k)+i*.6+j*6)),top=.3*(1-.35*k)*(.85+j*.3);
+      const lean=k*(.4+.11*Math.sin(now*(3+5*k)+i*.6+j*6)),top=.5*(1-.35*k)*(.85+j*.3);
       g.strokeStyle=['#3f8f34','#57a83f','#7cbf4a'][i%3];g.lineWidth=Math.max(1,.025*F/z);g.beginPath();
       for(const o of [-.1,0,.1]){const b=P(x+o*.5,y+o*.5,h),mid=P(x+o+wx*lean*.35,y+o+wy*lean*.35,h+top*.7),t=P(x+o*1.8+wx*lean,y+o*1.8+wy*lean,h+top);
         if(b&&mid&&t){g.moveTo(...b);g.quadraticCurveTo(...mid,...t)}}
@@ -404,6 +412,8 @@ function drawGround(){
 async function loadPhoto(){
   const Zm=17,es=pts.map(p=>p[0]),ns=pts.map(p=>p[1]);
   const nw=merc(...toLL([Math.min(...es)-300,Math.max(...ns)+300]),Zm),se=merc(...toLL([Math.max(...es)+300,Math.min(...ns)-300]),Zm);
+  const bb=[toLL([Math.min(...es)-300,Math.min(...ns)-300]),toLL([Math.max(...es)+300,Math.max(...ns)+300])].flat().join(',');
+  const roadsP=fetch('https://overpass-api.de/api/interpreter',{method:'POST',signal:AbortSignal.timeout(25000),body:new URLSearchParams({data:'[out:json][timeout:20];way["highway"]["highway"!~"^(footway|steps|proposed|construction)$"]('+bb+');out tags geom;'})}).then(r=>r.json()).then(j=>j.elements).catch(()=>null);
   const w=Math.ceil(se[0]-nw[0]),h=Math.ceil(se[1]-nw[1]),c=document.createElement('canvas');c.width=w;c.height=h;
   const x=c.getContext('2d',{willReadFrequently:true}),jobs=[];let ok=0;
   for(let tx=Math.floor(nw[0]/256);tx*256<se[0];tx++)for(let ty=Math.floor(nw[1]/256);ty*256<se[1];ty++)jobs.push(new Promise(done=>{
@@ -429,7 +439,21 @@ async function loadPhoto(){
         found.push({p,size:rnd(.7,1.1),c:['#2f6b3a','#3f7f45','#285c33'][found.length%3]});
     }
   }
-  clear.length=0;for(const t of found)clear.push(t);
+  /* 茶色の地面は8割を草の色に */
+  for(let i=0;i<data.length;i++){const q=data[i],R=q&255,G=q>>8&255,B=q>>16&255;
+    if(R>=G-4&&R>B+14&&R>60&&R<235){const l=(R+G+B)/360;data[i]=0xff000000|Math.min(255,.2*B+.8*58*l)<<16|Math.min(255,.2*G+.8*140*l)<<8|Math.min(255,.2*R+.8*85*l)}}
+  /* コース以外の道路 */
+  const ways=await roadsP;
+  if(ways){
+    const rc=document.createElement('canvas');rc.width=w;rc.height=h;const r=rc.getContext('2d',{willReadFrequently:true});r.lineCap=r.lineJoin='round';
+    const WIDTH={motorway:14,trunk:13,primary:11,secondary:9,tertiary:8,residential:6,unclassified:6,service:4};
+    for(const way of ways){const wd=WIDTH[way.tags.highway.replace('_link','')]||3;r.beginPath();
+      way.geometry.forEach((n,i)=>{const q=merc(n.lat,n.lon,Zm);r[i?'lineTo':'moveTo'](q[0]-nw[0],q[1]-nw[1])});
+      r.strokeStyle=wd>3?'#d9d9d2':'#c9bfa8';r.lineWidth=(wd+1.5)*sc;r.stroke();r.strokeStyle=wd>3?'#5d6366':'#a89f8c';r.lineWidth=wd*sc;r.stroke()}
+    const rd=new Uint32Array(r.getImageData(0,0,w,h).data.buffer);
+    for(let i=0;i<rd.length;i++)if((rd[i]>>>24)>128)data[i]=(rd[i]|0xff000000)>>>0;
+  }else say('道路データを読み込めませんでした。');
+  clear.length=0;for(const t of found){const i=Math.round(t.p[0]*sc+x0),j=Math.round(y0-t.p[1]*sc);const q=data[j*w+i];if(okTree(t.p)&&!(q===0xff66635d||q===0xff8c9fa8))clear.push(t)}
   tex={data,w,h,x0,y0,s:sc};
 }
 loadPhoto().catch(()=>say('3D用の写真を使えないため、簡易の景色で表示します。'));
@@ -447,6 +471,7 @@ setInterval(()=>{
 const keep=()=>{try{localStorage.setItem('saikoRec',JSON.stringify(rec))}catch(e){}};
 addEventListener('pagehide',keep);
 $('save').onclick=()=>{
+  $('paused').close();
   if(rec.length<2){say('保存できる走行データがありません（デモ走行は記録しません）。');return}
   keep();
   const iso=m=>new Date(m).toISOString();
@@ -490,7 +515,11 @@ function toggle(isDemo){
   $('go').textContent=run?'一時停止':'スタート';
   say(run?(demo?'デモ走行中（数値は架空です）':'走行中'):'一時停止中');
 }
-$('go').onclick=()=>toggle(run&&demo);
+$('go').onclick=()=>{if(run){toggle(demo);$('paused').showModal()}else toggle(false)};
+$('resume').onclick=()=>{$('paused').close();if(!run)toggle(demo)};
+for(const id of ['bt','bh','bc'])$(id).addEventListener('click',()=>$('hint').hidden=false);
+try{$('kg').value=localStorage.getItem('saikoKg')||67}catch(e){}
+$('kg').onchange=()=>{$('hint').hidden=true;try{localStorage.setItem('saikoKg',$('kg').value)}catch(e){}};
 $('demo').onclick=()=>{if(!run)toggle(true)};
 let mapAt=0;
 function frame(now){
@@ -502,7 +531,7 @@ function frame(now){
   const gv=run?Math.round(grade(d)*10000):0;
   const hw=run?Math.round(-windAt(d).along)*1000:0,key=gv+','+hw;
   if(ctl&&!busy&&key!==sent){busy=true;ctl.writeValueWithResponse(new Uint8Array([0x11,hw&255,(hw>>8)&255,gv&255,(gv>>8)&255,40,51])).then(()=>sent=key).catch(()=>{}).finally(()=>busy=false)}
-  if(run){d+=v*gap;t+=gap;if(Math.floor(d/LAP)>lapNo){lapNo++;laps.push(['LAP'+lapNo,t-lapAt]);lapAt=t;if(!demo)setTimeout(snap,100)}}
+  if(run){d+=v*gap;t+=gap;if(Math.floor(d/LAP)>lapNo){lapNo++;laps.push(['LAP'+lapNo,t-lapAt]);lapAt=t}}
   phase+=(S.cad??(v>0?70:0))/60*2*Math.PI*gap;
   view();
   if(now-mapAt>500){mapAt=now;map()}
