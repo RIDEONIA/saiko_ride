@@ -5,48 +5,45 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>彩湖ライド</title>
 <style>
-:root{color-scheme:light;--bg:#e8efe6;--ink:#14302b;--water:#8fc3cf;--road:#4a5a57;--me:#d6336c;--card:#fff}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f201d;--ink:#e4f0ea;--water:#24515f;--road:#93a8a2;--me:#ff6b9d;--card:#193029}}
-body{margin:0 auto;max-width:720px;padding:12px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
-h1{font-size:1.3rem;margin:4px 0}
-svg{width:100%;display:block}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.grid div{background:var(--card);border-radius:8px;padding:8px;font-size:.8rem}
-.grid b{display:block;font-size:1.8rem;font-variant-numeric:tabular-nums}
-button,input{font:inherit;padding:10px;margin:8px 4px 0 0;border-radius:8px;border:1px solid var(--road);background:var(--card);color:var(--ink)}
-input{width:4.5em}
+body{margin:0 auto;max-width:720px;padding:8px;background:#10241f;color:#eef6f1;font-family:system-ui,sans-serif}
+canvas{width:100%;display:block;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.grid div{background:#1d3a32;border-radius:8px;padding:6px;font-size:.75rem}
+.grid b{display:block;font-size:1.6rem;font-variant-numeric:tabular-nums}
+button,input,.file{font:inherit;padding:9px;margin:4px 2px 0 0;border-radius:8px;border:1px solid #93a8a2;background:#1d3a32;color:inherit;display:inline-block}
+input[type=number]{width:4em}
+small{display:block;margin-top:6px}
+#stage{position:relative}
+#stage .grid{position:absolute;left:4px;bottom:4px;width:49%;margin:0;grid-template-columns:1fr 1fr;gap:3px}
+#stage .grid div{background:#10241fcc;padding:3px 6px;font-size:.65rem}
+#stage .grid b{font-size:1.35rem}
+#map{position:absolute;right:4px;bottom:4px;width:48%;border:2px solid #fff;box-sizing:border-box}
 </style>
 </head>
 <body>
-<h1>彩湖1周 5.3km</h1>
-<svg viewBox="0 0 320 200" role="img" aria-label="コース模式図">
-  <path id="lake" d="M60 30C120 5 170 55 230 60S310 110 285 150S200 190 160 150S90 140 50 120S15 50 60 30Z" fill="var(--water)" stroke="var(--road)" stroke-width="9"/>
-  <circle id="me" r="8" fill="var(--me)" stroke="#fff" stroke-width="2"/>
-</svg>
+<h1 style="font-size:1.1rem;margin:2px 0">彩湖周回ライド</h1>
+<div id="stage">
+<canvas id="view" width="720" height="900" aria-label="走行視点"></canvas>
 <div class="grid">
-  <div>速度 km/h<b id="spd">0.0</b></div>
-  <div>パワー W<b id="pow">--</b></div>
-  <div>ケイデンス rpm<b id="cad">--</b></div>
-  <div>心拍 bpm<b id="hr">--</b></div>
-  <div>距離 km<b id="dist">0.00</b></div>
-  <div>タイム<b id="time">0:00</b></div>
+<div>速度 km/h<b id="spd">0.0</b></div><div>パワー W<b id="pow">--</b></div><div>ケイデンス rpm<b id="cad">--</b></div>
+<div>心拍 bpm<b id="hr">--</b></div><div>距離 km<b id="dist">0.00</b></div><div>タイム<b id="time">0:00</b></div>
 </div>
-<p id="msg" role="status">機器を接続してから「スタート」を押してください。</p>
-<button id="bt">トレーナー接続</button>
-<button id="bh">心拍計接続</button>
-<button id="bc">ケイデンス接続</button>
-<br>
-<label>体重+自転車 kg <input id="kg" type="number" value="75" min="40" max="180"></label>
-<button id="go">スタート</button>
-<button id="demo">デモ走行</button>
+<canvas id="map" width="720" height="720" aria-label="彩湖の地図"></canvas>
+</div>
+<small>衛星写真：Esri, Maxar, Earthstar Geographics／地理院タイル　<a style="color:#ffd23f" href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/12887/29092">写真の接続テスト</a>　版11</small>
+<button id="go">スタート</button><button id="demo">デモ走行</button>
+<p id="msg" role="status">機器を接続して「スタート」を押してください。</p>
+<button id="bt">トレーナー接続</button><button id="bh">心拍計接続</button><button id="bc">ケイデンス接続</button>
+<label>体重 kg <input id="kg" type="number" value="67"></label>
 <script>
-const $=id=>document.getElementById(id), LAP=5300;
+const $=id=>document.getElementById(id);
 const S={pow:null,cad:null,hr:null}, seen={};
-let v=0,d=0,t=0,run=false,demo=false,last=0,extCad=false,prevCrank=null;
+let v=0,d=0,t=0,run=false,demo=false,last=performance.now(),extCad=false,prevCrank=null,crankAt=0,lock=null,ctl=null,sent=0,busy=false;
 const say=s=>$('msg').textContent=s;
 
+/* Bluetooth */
 async function connect(service,char,onData,dev){
-  if(!navigator.bluetooth) throw new Error('このブラウザはBluetooth非対応です。PCかAndroidのChromeで開いてください。');
+  if(!navigator.bluetooth) throw new Error('このブラウザはBluetooth非対応です。');
   dev||=await navigator.bluetooth.requestDevice({filters:[{services:[service]}]});
   const svc=await (await dev.gatt.connect()).getPrimaryService(service);
   const c=await svc.getCharacteristic(char);
@@ -55,25 +52,22 @@ async function connect(service,char,onData,dev){
   dev.addEventListener('gattserverdisconnected',()=>{
     for(const k of seen[service]||[]) S[k]=null;
     if(service===0x1816) extCad=false;
-    say((dev.name||'機器')+'の接続が切れました。もう一度接続してください。');
+    say((dev.name||'機器')+'の接続が切れました。');
   });
   say((dev.name||'機器')+'を接続しました。');
   return svc;
 }
 function set(svc,key,val){S[key]=val;(seen[svc]||=new Set).add(key)}
-
 function bikeData(x){
   const f=x.getUint16(0,true); let i=2;
-  if(!(f&1)) i+=2;              // 速度
-  if(f&2) i+=2;                 // 平均速度
-  if(f&4){if(!extCad) set(0x1826,'cad',x.getUint16(i,true)/2); i+=2}
+  if(!(f&1)) i+=2;
+  if(f&2) i+=2;
+  if(f&4){if(!extCad) set(0x1826,'cad',Math.round(x.getUint16(i,true)/2)); i+=2}
   if(f&8) i+=2;
   if(f&16) i+=3;
   if(f&32) i+=2;
   if(f&64) set(0x1826,'pow',x.getInt16(i,true));
 }
-function heart(x){set(0x180d,'hr',x.getUint8(0)&1?x.getUint16(1,true):x.getUint8(1))}
-let crankAt=0;
 function csc(x){
   const f=x.getUint8(0); if(!(f&2)) return;
   const i=f&1?7:1, rev=x.getUint16(i,true), tm=x.getUint16(i+2,true);
@@ -87,62 +81,286 @@ function csc(x){
 }
 const guard=fn=>async()=>{try{await fn()}catch(e){say(e.message)}};
 $('bt').onclick=guard(async()=>{
-  if(!navigator.bluetooth) throw new Error('このブラウザはBluetooth非対応です。');
   const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'NOZA'},{namePrefix:'Xplova'},{services:[0x1826]},{services:[0x1818]}],optionalServices:[0x1826,0x1818]});
   let svc;
   try{svc=await connect(0x1826,0x2ad2,bikeData,dev)}
-  catch(e){
-    await connect(0x1818,0x2a63,x=>set(0x1818,'pow',x.getInt16(2,true)),dev);
-    say('パワーのみ受信します（負荷の自動設定はできません）。');return;
-  }
+  catch(e){await connect(0x1818,0x2a63,x=>set(0x1818,'pow',x.getInt16(2,true)),dev);return}
   try{
-    const cp=await svc.getCharacteristic(0x2ad9);
-    await cp.startNotifications();
-    const send=async a=>{await cp.writeValueWithResponse(new Uint8Array(a));await new Promise(r=>setTimeout(r,300))};
-    await send([0x00]);                    // 制御権の要求
-    await send([0x07]);                    // 開始
-    await send([0x11,0,0,0,0,40,51]);      // 風0, 勾配0%, 転がり抵抗0.004, 空気抵抗0.51
+    const cp=await svc.getCharacteristic(0x2ad9); ctl=null; await cp.startNotifications();
+    for(const a of [[0],[7],[0x11,0,0,0,0,40,51]]){await cp.writeValueWithResponse(new Uint8Array(a));await new Promise(r=>setTimeout(r,300))} ctl=cp;sent=0;
   }catch(e){say('接続しました（負荷の自動設定は使えません）。')}
 });
-$('bh').onclick=guard(()=>connect(0x180d,0x2a37,heart));
+$('bh').onclick=guard(()=>connect(0x180d,0x2a37,x=>set(0x180d,'hr',x.getUint8(0)&1?x.getUint16(1,true):x.getUint8(1))));
 $('bc').onclick=guard(()=>connect(0x1816,0x2a5b,csc));
 
-function start(isDemo){
-  if(!run&&d>=LAP){d=t=v=0}
-  if(isDemo!==demo){d=t=v=0;S.pow=S.cad=S.hr=null}
-  demo=isDemo; run=!run; last=performance.now();
+/* コース（単位はm、yは北向き） */
+const geo=[[35.83145,139.61811],[35.83118,139.61878],[35.83076,139.61962],[35.83054,139.61998],[35.83031,139.62031],[35.83007,139.62063],[35.8297,139.62108],[35.8292,139.62161],[35.82881,139.622],[35.82799,139.6227],[35.82756,139.62298],[35.82709,139.62325],[35.82624,139.62365],[35.82551,139.62395],[35.82464,139.62423],[35.82348,139.6245],[35.82204,139.62471],[35.8213,139.62478],[35.81973,139.62487],[35.81848,139.62489],[35.81848,139.62489],[35.81775,139.62489],[35.81674,139.62493],[35.81575,139.625],[35.81526,139.62506],[35.81439,139.62528],[35.81394,139.62527],[35.81381,139.62529],[35.8133,139.62545],[35.81314,139.62552],[35.81279,139.62572],[35.81269,139.62572],[35.81274,139.62563],[35.81283,139.62556],[35.81329,139.62522],[35.81354,139.62507],[35.8138,139.62493],[35.81422,139.62476],[35.81465,139.62462],[35.81494,139.62456],[35.81582,139.62444],[35.81652,139.62439],[35.81721,139.62436],[35.81972,139.62434],[35.82058,139.6243],[35.82058,139.6243],[35.82124,139.62425],[35.82262,139.62409],[35.82354,139.62393],[35.82437,139.62375],[35.82547,139.62341],[35.82583,139.62327],[35.82639,139.62302],[35.82676,139.62283],[35.82711,139.62263],[35.82756,139.62232],[35.82816,139.62188],[35.82849,139.62159],[35.82912,139.62099],[35.82944,139.62064],[35.82977,139.62024],[35.83,139.61993],[35.83023,139.6196],[35.8306,139.61897],[35.83078,139.6186],[35.83099,139.6181],[35.83149,139.61683],[35.83188,139.61706],[35.83146,139.61809]];
+/* 行きと帰りは同じ道：中心線にまとめる */
+const K=111320*Math.cos(geo[0][0]*Math.PI/180);
+const raw=geo.map(p=>[(p[1]-geo[0][1])*K,(p[0]-geo[0][0])*111320]);
+let tip=0;raw.forEach((p,i)=>{if(p[1]<raw[tip][1])tip=i});
+function near(p,line){let best,bd=1e9;for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],x=b[0]-a[0],y=b[1]-a[1];
+  const f=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1))),q=[a[0]+x*f,a[1]+y*f],n=Math.hypot(q[0]-p[0],q[1]-p[1]);if(n<bd){bd=n;best=q}}return best}
+const rough=raw.slice(0,tip+1).map(p=>{const q=near(p,raw.slice(tip));return[(p[0]+q[0])/2,(p[1]+q[1])/2]});
+/* 曲線で補間して4m間隔にし、なめらかにする */
+const fine=[];
+for(let i=0;i<rough.length-1;i++){
+  const a=rough[Math.max(i-1,0)],b=rough[i],c=rough[i+1],e=rough[Math.min(i+2,rough.length-1)],n=Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1]));
+  for(let j=0;j<n;j++){const t=j/n;fine.push([0,1].map(k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-e[k])*t*t+(3*b[k]-a[k]-3*c[k]+e[k])*t*t*t)))}
+}
+fine.push(rough[rough.length-1]);
+let even=[fine[0]],acc=0;
+for(let i=1;i<fine.length;i++){acc+=Math.hypot(fine[i][0]-fine[i-1][0],fine[i][1]-fine[i-1][1]);if(acc>=4){even.push(fine[i]);acc=0}}
+even.push(fine[fine.length-1]);
+const mid=even.map((p,i)=>{const w=Math.min(8,i,even.length-1-i),q=even.slice(i-w,i+w+1);return[0,1].map(k=>q.reduce((t,r)=>t+r[k],0)/q.length)});
+const unit=(a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],n=Math.hypot(x,y)||1;return[x/n,y/n]};
+function leg(line){return line.map((p,i)=>{const h=unit(line[Math.max(i-1,0)],line[Math.min(i+1,line.length-1)]);return[p[0]-h[1]*9,p[1]+h[0]*9]})}
+function turn(line){const c=line[line.length-1],h=unit(line[line.length-4],c);
+  return Array.from({length:7},(_,i)=>{const a=(i+1)/8*Math.PI;return[c[0]+9*(-h[1]*Math.cos(a)+h[0]*Math.sin(a)),c[1]+9*(h[0]*Math.cos(a)+h[1]*Math.sin(a))]})}
+const back=mid.slice().reverse(), pts=[...leg(mid),...turn(mid),...leg(back),...turn(back)], cum=[0];
+for(let i=1;i<=pts.length;i++){const a=pts[i-1],b=pts[i%pts.length];cum[i]=cum[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1])}
+const LAP=cum[pts.length], LEG=cum[mid.length-1];
+const wrap=s=>((s%LAP)+LAP)%LAP;
+function pos(s){
+  s=wrap(s); let lo=1,hi=pts.length; while(lo<hi){const c=(lo+hi)>>1;if(cum[c]<s)lo=c+1;else hi=c}
+  const a=pts[lo-1],b=pts[lo%pts.length],f=(s-cum[lo-1])/(cum[lo]-cum[lo-1]||1);
+  return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+}
+const head=s=>unit(pos(s-4),pos(s+4));
+const side=(s,m)=>{const p=pos(s),h=head(s);return[p[0]-h[1]*m,p[1]+h[0]*m]};
+/* 標高：北端の先で6m下り、南端の手前で6m上り、北向きは土手の上 */
+const R=120;
+function elev(s){s=wrap(s);return s<R?6*(1-s/R):s<LEG-R?0:s<LEG?6*(s-LEG+R)/R:6}
+function grade(s){s=wrap(s);return s<R?-.05:(s>=LEG-R&&s<LEG)?.05:0}
+
+/* 仲間の走者 */
+const TEAMS=[['彩湖RC','#f08a00',6,27],['荒川ウェーブ','#12998a',6,31],['戸田ホイールズ','#7b3fb5',6,24],['秋ヶ瀬レーシング','#d6212f',6,34],['朝霞サイクル','#2e8b3d',6,22]], npc=[];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const SKIN=['#f1c7a3','#e0ac82','#c68e66'];
+function add(team,color,trim,kmh,s,x){const n=npc.length;
+  npc.push({team,kmh,s,x,size:rnd(.9,1.04),phase:rnd(0,6),look:{jersey:color,trim,helmet:['#fff','#222','#e33','#3cf','#ddd'][n%5],skin:SKIN[n%3],tail:n%3===0}})}
+TEAMS.forEach(([name,color,n,kmh],k)=>{const s0=80+k*LAP/5;for(let i=0;i<n;i++)add(name,color,'#fff',kmh,s0+i*3,-.6)});
+[['#7b3fb5','#ffd23f'],['#2e8b3d','#fff'],['#e85d9a','#222'],['#f4f4f4','#d6212f'],['#f2c500','#222'],['#29a8d8','#fff'],['#d6212f','#fff'],['#222','#3cf'],['#7ac943','#222'],['#8b1e3f','#f4c7d0'],['#24307a','#f08a00']]
+  .forEach(([c,t],i,a)=>{for(let j=0;j<2&&npc.length<50;j++)add('',c,t,rnd(16,37),wrap(25+(i+j*a.length)*LAP/20+rnd(-40,40)),rnd(-1.6,1.6))});
+/* 名前・国旗・体重（名前はこのアプリ用の創作） */
+const NAMES=('ぺだるん まわすぞう さかのぼる かぜきりお ぐいぐい ちぎりん ひききち ゆるぽた もがみん けいでんす ばびゅーん しゃかりき よれよれ ぐるりん たちこぎ どんまい へろへろ ぶっちぎ ぽたじろう すいすい ふんばる おいかぜ むかいや のぼりん くだりん ろんぐお あしどめ はんがの ぱんくん ちぇーん ぎあまる さどるん はんどる ほいーる たいやん ぶれーき ぼとるん あんぱん ばななん ようかん ぜりーお すぷりん ごぼうぬ きれあじ まったり てくてく びゅんた ねばるん らすとん もういち').split(' ');
+const FLAGS='US FR IT ES GB DE NL BE CO AU NZ CA BR DK NO CH AT PT SI PL KR TH MY'.split(' ').map(c=>String.fromCodePoint(...[...c].map(x=>127397+x.charCodeAt())));
+npc.forEach((n,i)=>{n.name=NAMES[i];n.flag=FLAGS[(i*7)%FLAGS.length];n.kg=Math.round(rnd(50,82));const u=n.kmh/3.6;n.wkg=(.192*u*u*u+.039*(n.kg+8)*u)/.975/n.kg});
+/* 追加の個人走者：[名前, W/kg, 国, 体重, ジャージ, 差し色] */
+[['ぽがちゃり',6.4,'SI',66,'#f4f4f4','#d6212f'],['れむれむこ',5.8,'BE',61,'#29a8d8','#fff'],['かんちえーら',5.6,'CH',81,'#d6212f','#fff'],['びんびご',5.5,'DK',60,'#222','#ffd23f'],
+ ['さくせす',5.2,'GB',70,'#e85d9a','#222'],['まちぷーる',5.7,'NL',75,'#24307a','#f08a00'],['ふぁんふぁん',5.4,'FR',68,'#f2c500','#222'],['ちぇれすて',1.6,'IT',57,'#7fd4c8','#222']]
+.forEach(([name,wkg,cc,kg,color,trim],i)=>{
+  let u=8;for(let k=0;k<20;k++)u-=(.192*u*u*u+.039*(kg+8)*u-wkg*kg*.975)/(.576*u*u+.039*(kg+8));
+  add('',color,trim,u*3.6,wrap(150+i*LAP/8),rnd(-1.6,1.6));
+  Object.assign(npc[npc.length-1],{name,wkg,kg,fix:true,flag:String.fromCodePoint(...[...cc].map(x=>127397+x.charCodeAt()))});
+});
+let laps=[],lapAt=0,lapNo=0;
+const mmss=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+function panels(){
+  g.textAlign='left';
+  const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+  const rows=[['LAP'+(lapNo+1),t-lapAt],...laps.slice(-4).reverse()];
+  box(8,48,170,rows.length*26+8,'#10241fbb');g.font='20px sans-serif';
+  rows.forEach(([name,time],i)=>{g.fillStyle=i?'#fff':'#ffd23f';g.fillText(name,16,72+i*26);g.fillText(mmss(time),108,72+i*26)});
+  /* 近くの走者（前にいる順） */
+  const kg=Math.max(30,+$('kg').value||67);
+  const list=npc.map(n=>{let m=wrap(n.s-d);if(m>LAP/2)m-=LAP;return{n,m}}).sort((a,b)=>Math.abs(a.m)-Math.abs(b.m)).slice(0,6);
+  list.push({m:0,me:true,n:{name:'あなた',flag:'',wkg:(S.pow||0)/kg}});
+  g.save();g.translate(W-8,8);g.scale(.8,.8);g.translate(8-W,-8);
+  list.sort((a,b)=>b.m-a.m).forEach(({n,m,me},i)=>{
+    const x=W-238,y=88+i*46,wkg=me||n.fix?n.wkg:n.wkg*(grade(n.s)>0?1.15:grade(n.s)<0?.6:1);
+    box(x,y,230,43,me?'#1557c0dd':'#10241fbb');
+    g.fillStyle='#fff';g.font='bold 20px sans-serif';g.fillText((n.flag?n.flag+' ':'')+n.name,x+8,y+19);
+    g.font='17px sans-serif';g.fillText(wkg.toFixed(1)+' W/kg',x+8,y+38);
+    if(!me){g.textAlign='right';g.fillText((m>0?'+':'−')+Math.abs(Math.round(m))+'m',x+222,y+38);g.textAlign='left'}
+  });
+  g.restore();
+}
+const ME={jersey:'#1557c0',trim:'#ffd23f',helmet:'#ffd23f',skin:SKIN[0]};
+
+/* 土手（中心線の西側、高さ6m）と左側の木 */
+const nrm=(k,m,h=0)=>{const d=unit(mid[Math.max(k-1,0)],mid[Math.min(k+1,mid.length-1)]);return[mid[k][0]-d[1]*m,mid[k][1]+d[0]*m,h]};
+const trees=[];
+for(let i=0;i<mid.length;i+=3){
+  const gap=(i%150)>118; /* ここだけ湖が見える */
+  if(!gap)for(const m of [15,22,31]){const q=nrm(i,m+rnd(-1,3));trees.push({p:q,size:rnd(.8,1.3),c:['#2f6b3a','#3f7f45','#285c33'][trees.length%3]})}
+}
+
+/* 3D */
+const cv=$('view'),g=cv.getContext('2d'),W=720,H=900,HOR=250,F=640,NEAR=1;
+let cam,dir,eye=8.5,phase=0;
+const toCam=p=>{const x=p[0]-cam[0],y=p[1]-cam[1];return[x*dir[1]-y*dir[0],x*dir[0]+y*dir[1]]};
+function poly(world,color){ /* 各点は [東, 北, 高さ] */
+  const c=world.map(p=>[...toCam(p),p[2]||0]),o=[];
+  c.forEach((a,i)=>{const b=c[(i+1)%c.length];
+    if(a[1]>=NEAR)o.push(a);
+    if((a[1]>=NEAR)!==(b[1]>=NEAR)){const f=(NEAR-a[1])/(b[1]-a[1]);o.push([a[0]+(b[0]-a[0])*f,NEAR,a[2]+(b[2]-a[2])*f])}});
+  if(o.length<3)return;
+  g.beginPath();o.forEach((p,i)=>g[i?'lineTo':'moveTo'](W/2+p[0]*F/p[1],HOR+(eye-p[2])*F/p[1]));
+  g.fillStyle=color;g.fill();
+}
+const clear=trees.filter(t=>Math.hypot(t.p[0]-mid[0][0],t.p[1]-mid[0][1])>90&&pts.every(q=>Math.hypot(t.p[0]-q[0],t.p[1]-q[1])>8));
+/* 風（模擬）：from は吹いてくる方角（度） */
+const wind={from:Math.floor(Math.random()*8)*45,ms:1+Math.random()*4};
+setInterval(()=>{wind.from=(wind.from+(Math.random()-.5)*30+360)%360;wind.ms=Math.min(7,Math.max(.5,wind.ms+(Math.random()-.5)))},20000);
+function windAt(s){const a=wind.from*Math.PI/180,w=[-Math.sin(a)*wind.ms,-Math.cos(a)*wind.ms],h=head(s);
+  return{along:w[0]*h[0]+w[1]*h[1],right:w[0]*h[1]-w[1]*h[0]}}
+function drawWind(){
+  const {along,right}=windAt(d),name=['北','北東','東','南東','南','南西','西','北西'][Math.round(wind.from/45)%8];
+  const kind=Math.abs(along)<Math.abs(right)?'横風':along>0?'追い風':'向かい風';
+  g.save();g.translate(W-8,8);g.scale(.8,.8);g.translate(8-W,-8);g.fillStyle='#10241fcc';g.fillRect(W-290,8,282,72);
+  g.fillStyle='#fff';g.font='bold 24px sans-serif';g.textAlign='left';
+  g.fillText(name+'の風 '+wind.ms.toFixed(1)+'m/s',W-278,38);g.fillText(kind,W-278,68);
+  g.save();g.translate(W-55,44);g.rotate(Math.atan2(right,along)); /* 矢印の上が進行方向 */
+  g.beginPath();g.moveTo(0,-30);g.lineTo(16,-6);g.lineTo(6,-6);g.lineTo(6,28);g.lineTo(-6,28);g.lineTo(-6,-6);g.lineTo(-16,-6);g.fillStyle='#ffd23f';g.fill();g.restore();g.restore();
+}
+
+/* 走者の座標 x:右 y:上 z:前（m） */
+let base,fw,ground,scale;
+function pr(x,y,z){x*=scale;y*=scale;z*=scale;const c=toCam([base[0]+fw[0]*z+fw[1]*x,base[1]+fw[1]*z-fw[0]*x]),k=F/c[1];return[W/2+c[0]*k,HOR+(eye-ground-y)*k,k*scale]}
+function line(color,w,...q){const p=q.map(a=>pr(...a));g.strokeStyle=color;g.lineWidth=w*p[0][2];g.beginPath();p.forEach((a,i)=>g[i?'lineTo':'moveTo'](a[0],a[1]));g.stroke()}
+function ball(color,at,r){const[x,y,k]=pr(...at);g.fillStyle=color;g.beginPath();g.arc(x,y,r*k,0,7);g.fill()}
+function wheel(z,ph){
+  const ring=r=>Array.from({length:25},(_,i)=>[0,.34+r*Math.sin(i/24*6.283),z+r*Math.cos(i/24*6.283)]);
+  for(let i=0;i<6;i++){const a=i*1.047+ph*2;line('#c9ced3',.008,[0,.34,z],[0,.34+.3*Math.sin(a),z+.3*Math.cos(a)])}
+  line('#111',.045,...ring(.33));line('#ddd',.015,...ring(.29));
+}
+const mix=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f);
+function limb(sd,ph,L){
+  const a=-ph+(sd>0?Math.PI:0),x=sd*.13;
+  const foot=[x,.29+.17*Math.sin(a),-.08+.17*Math.cos(a)],hip=[sd*.1,.98,-.3];
+  const dy=foot[1]-hip[1],dz=foot[2]-hip[2],n=Math.hypot(dy,dz),h=Math.sqrt(Math.max(0,.46*.46-n*n/4));
+  const knee=[x,(hip[1]+foot[1])/2+dz/n*h,(hip[2]+foot[2])/2-dy/n*h];
+  line('#bbb',.025,[0,.29,-.08],foot);
+  line(L.skin,.095,hip,knee,foot);line('#14181c',.135,hip,mix(hip,knee,.8)); /* ビブショーツ */
+  line('#fff',.085,mix(foot,knee,.25),foot);line('#222',.09,foot,[x,foot[1],foot[2]+.11]); /* ソックスとシューズ */
+}
+function arm(sd,L){ /* 半袖と指切りグローブ */
+  const a=[sd*.17,1.28,.12],b=[sd*.23,1.09,.34],c=[sd*.21,.91,.56];
+  line(L.skin,.065,a,b,c);line(L.jersey,.1,a,mix(a,b,.7));line('#111',.075,mix(b,c,.85),c);
+}
+function rider(s,x,L,ph,size){
+  fw=head(s);base=side(s,x);ground=elev(s);scale=size;
+  if(toCam(base)[1]<2)return;
+  g.lineCap=g.lineJoin='round';
+  const seat=[0,.93,-.3],bb=[0,.29,-.08],top=[0,.84,.36],rear=[0,.34,-.52],front=[0,.34,.52];
+  wheel(.52,ph);limb(-1,ph,L);wheel(-.52,ph);
+  const C='#c9302c';
+  line(C,.04,rear,bb,top,[0,.78,.38],bb,seat,rear);line(C,.04,[0,.84,-.27],top);
+  line('#222',.03,[0,.78,.38],front);line('#111',.06,[0,.95,-.38],[0,.95,-.2]);
+  line('#111',.03,top,[0,.9,.46]);
+  for(const e of [-.21,.21])line('#111',.032,[0,.9,.46],[e,.9,.46],[e,.89,.58],[e,.79,.6],[e,.75,.5]);
+  arm(-1,L);limb(1,ph,L);
+  line('#14181c',.25,[0,.98,-.3],[0,1.04,-.22]);
+  line(L.jersey,.29,[0,1.06,-.21],[0,1.29,.13]);
+  line(L.trim,.045,[-.12,1.1,-.19],[.12,1.1,-.19]);line(L.trim,.06,[-.13,1.22,0],[.13,1.22,0]);
+  arm(1,L);
+  if(L.tail)line('#4a2f22',.06,[0,1.42,.24],[0,1.28,.14]);
+  ball(L.skin,[0,1.42,.3],.095);ball(L.helmet,[0,1.49,.31],.12);line('#333',.02,[-.08,1.49,.21],[.08,1.49,.21]);
+}
+function view(){
+  fw=head(d);const me=pos(d);
+  cam=[me[0]-fw[0]*5.8+fw[1]*1.7,me[1]-fw[1]*5.8-fw[0]*1.7];
+  dir=unit(cam,[me[0]+fw[0]*9,me[1]+fw[1]*9]);eye=elev(d)+2.6;
+  const sky=g.createLinearGradient(0,0,0,HOR);sky.addColorStop(0,'#5fa8e0');sky.addColorStop(1,'#d8eef8');
+  g.fillStyle=sky;g.fillRect(0,0,W,HOR);
+  g.fillStyle='#6e9e52';g.fillRect(0,HOR,W,H-HOR);
+  const last=mid.length-1;
+  for(let i=0;i<last;i+=4){const j=Math.min(i+4,last);poly([nrm(i,38),nrm(j,38),nrm(j,220),nrm(i,220)],'#4d93b5')}
+  /* 土手：道より先に描くので、地面が道を隠さない */
+  const bank=[];
+  for(let i=0;i<last;i+=3){const j=Math.min(i+3,last),z=toCam(mid[i])[1];if(z>-30&&z<600)bank.push({i,j,z})}
+  bank.sort((a,b)=>b.z-a.z).forEach(({i,j})=>{
+    if(eye>6)poly([nrm(i,-22),nrm(j,-22),nrm(j,-13,6),nrm(i,-13,6)],'#4f7538');
+    poly([nrm(i,4),nrm(j,4),nrm(j,-5,6),nrm(i,-5,6)],'#5b8a42');
+    if(eye>6)poly([nrm(i,-5,6),nrm(j,-5,6),nrm(j,-13,6),nrm(i,-13,6)],'#79a85a');
+  });
+  const up=(a,m)=>[...side(a,m),elev(a)];
+  const road=[];
+  for(let k=-4;k<80;k++){const a=d+k*6,z=toCam(pos(a))[1];if(z>-10&&z<500&&elev(a)<eye+4)road.push({a,z})}
+  road.sort((p,q)=>q.z-p.z).forEach(({a})=>{
+    const b=a+6.5,h=elev(a);
+    if(h>.1&&h<5.9)for(const m of [3,-3])poly([up(a,m),up(b,m),[...side(b,m*1.6),0],[...side(a,m*1.6),0]],'#4f7538');
+    poly([up(a,3),up(b,3),up(b,-3),up(a,-3)],'#55605e');
+    for(const m of [2.8,-2.6])poly([up(a,m),up(b,m),up(b,m-.2),up(a,m-.2)],'#fff');
+  });
+  const named=new Set(),sprites=[{z:toCam(pos(d))[1],f:()=>rider(d,0,ME,phase,1)}];
+  clear.forEach(t=>{const c=toCam(t.p);if(c[1]<6||c[1]>320||Math.abs(c[0])>c[1]*.8+6)return;
+    sprites.push({z:c[1],f:()=>{const q=F/c[1]*t.size,x=W/2+c[0]*F/c[1],y=HOR+eye*F/c[1];
+      g.fillStyle='#6b4a32';g.fillRect(x-.2*q,y-2.5*q,.4*q,2.5*q);g.fillStyle=t.c;g.beginPath();g.arc(x,y-4*q,2.3*q,0,7);g.fill()}})});
+  npc.forEach(n=>{const z=toCam(side(n.s,n.x))[1],ahead=wrap(n.s-d+20)-20;
+    if(ahead>-10&&ahead<250&&z>2)sprites.push({z,f:()=>{rider(n.s,n.x,n.look,n.phase,n.size);
+      const c=toCam(base);if(n.team&&!named.has(n.team)&&c[1]>3&&c[1]<35){named.add(n.team);const q=F/c[1];
+        g.font='bold 20px sans-serif';g.textAlign='center';g.lineWidth=4;g.strokeStyle='#fff';g.fillStyle='#10241f';
+        const x=W/2+c[0]*q,y=HOR+(eye-ground-1.85)*q;g.strokeText(n.team,x,y);g.fillText(n.team,x,y)}}})});
+  sprites.sort((a,b)=>b.z-a.z).forEach(o=>o.f());
+  g.textAlign='left';g.font='bold 24px sans-serif';g.fillStyle='#10241f';
+  const gr=grade(d);g.fillText((Math.floor(d/LAP)+1)+'周目　勾配 '+(gr>0?'+':'')+(gr*100).toFixed(0)+'%',14,36);
+  drawWind();panels();
+}
+
+/* 地図 */
+const mv=$('map'),m=mv.getContext('2d'),tiles={};
+const merc=(la,lo,z)=>{const n=256*2**z,r=la*Math.PI/180;return[(lo+180)/360*n,(1-Math.asinh(Math.tan(r))/Math.PI)/2*n]};
+function tile(z,tx,ty){
+  const im=new Image; im.referrerPolicy='no-referrer';
+  im.onerror=()=>{if(!im.second){im.second=true;im.src='https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/'+z+'/'+tx+'/'+ty+'.jpg'}else im.failed=true};
+  im.src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'+z+'/'+ty+'/'+tx;
+  return im;
+}
+function map(){
+  const ll=p=>[geo[0][0]+p[1]/111320,geo[0][1]+p[0]/K];
+  const la=geo.map(q=>q[0]),lo=geo.map(q=>q[1]),c=[(Math.min(...la)+Math.max(...la))/2,(Math.min(...lo)+Math.max(...lo))/2];
+  let z;for(z=17;z>11;z--){const a=merc(Math.max(...la),Math.min(...lo),z),b=merc(Math.min(...la),Math.max(...lo),z);if(b[0]-a[0]<660&&b[1]-a[1]<660)break}
+  const o=merc(c[0],c[1],z),x0=o[0]-360,y0=o[1]-360;
+  m.fillStyle='#334';m.fillRect(0,0,720,720);let total=0,ok=0,ng=0;
+  for(let tx=Math.floor(x0/256);tx*256<x0+720;tx++)for(let ty=Math.floor(y0/256);ty*256<y0+720;ty++){
+    const key=z+'/'+tx+'/'+ty;
+    const im=tiles[key]||=tile(z,tx,ty);total++;
+    if(im.complete&&im.naturalWidth){m.drawImage(im,tx*256-x0,ty*256-y0);ok++}else if(im.failed)ng++;
+  }
+  const status=()=>{if(ok<total){m.fillStyle='#fff';m.font='bold 44px sans-serif';m.fillText((ng?'写真の読込失敗 ':'写真を読込中 ')+ok+'/'+total,20,700)}};
+  const xy=p=>{const q=merc(...ll(p),z);return[q[0]-x0,q[1]-y0]};
+  m.beginPath();mid.forEach((p,i)=>m[i?'lineTo':'moveTo'](...xy(p)));m.strokeStyle='#ffd23f';m.lineWidth=12;m.stroke();
+  npc.forEach(n=>{m.beginPath();m.arc(...xy(pos(n.s)),9,0,7);m.fillStyle=n.look.jersey;m.fill()});
+  m.beginPath();m.arc(...xy(pos(d)),22,0,7);m.fillStyle='#d6336c';m.fill();m.strokeStyle='#fff';m.lineWidth=7;m.stroke();status();
+}
+
+const gridEl=document.querySelector('#stage .grid');
+new ResizeObserver(()=>{mv.style.width=mv.style.height=gridEl.offsetHeight+'px'}).observe(gridEl);
+
+/* 走行 */
+async function awake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+function toggle(isDemo){
+  if(isDemo!==demo){d=t=v=0;laps=[];lapAt=lapNo=0;S.pow=S.cad=S.hr=null}
+  
+  demo=isDemo;run=!run;if(run)awake();
   $('go').textContent=run?'一時停止':'スタート';
   say(run?(demo?'デモ走行中（数値は架空です）':'走行中'):'一時停止中');
 }
-$('go').onclick=()=>start(run?demo:false);
-$('demo').onclick=()=>{if(!run) start(true)};
-
-const path=$('lake'), len=path.getTotalLength();
-function draw(){
-  const p=path.getPointAtLength((d%LAP)/LAP*len);
-  if(d>=LAP){const s=path.getPointAtLength(0);p.x=s.x;p.y=s.y}
-  $('me').setAttribute('cx',p.x);$('me').setAttribute('cy',p.y);
+$('go').onclick=()=>toggle(run&&demo);
+$('demo').onclick=()=>{if(!run)toggle(true)};
+let mapAt=0;
+function frame(now){
+  const gap=Math.min((now-last)/1000,1);last=now;
+  if(run&&demo){S.pow=180;S.cad=88;S.hr=140}
+  const kg=Math.max(30,+$('kg').value||67)+8,u=Math.max(v,1); /* バイク8kg */
+  v=Math.max(0,v+((S.pow||0)*.975/u-(run?.192*(v-windAt(d).along)*Math.abs(v-windAt(d).along):.192*v*v)-(v>0?.039*kg:0)-(run?kg*9.81*grade(d):0))/kg*gap);
+  npc.forEach(n=>{const q=grade(n.s),sp=n.kmh/3.6*(q>0?.7:q<0?1.25:1);n.s=wrap(n.s+sp*gap);n.phase+=9*gap});
+  const gv=run?Math.round(grade(d)*10000):0;
+  const hw=run?Math.round(-windAt(d).along)*1000:0,key=gv+','+hw;
+  if(ctl&&!busy&&key!==sent){busy=true;ctl.writeValueWithResponse(new Uint8Array([0x11,hw&255,(hw>>8)&255,gv&255,(gv>>8)&255,40,51])).then(()=>sent=key).catch(()=>{}).finally(()=>busy=false)}
+  if(run){d+=v*gap;t+=gap;if(Math.floor(d/LAP)>lapNo){lapNo++;laps.push(['LAP'+lapNo,t-lapAt]);lapAt=t}}
+  phase+=(S.cad??(v>0?70:0))/60*2*Math.PI*gap;
+  view();
+  if(now-mapAt>500){mapAt=now;map()}
   $('spd').textContent=(v*3.6).toFixed(1);
-  for(const k of ['pow','cad','hr']) $(k).textContent=S[k]??'--';
+  for(const k of ['pow','cad','hr'])$(k).textContent=S[k]??'--';
   $('dist').textContent=(d/1000).toFixed(2);
   $('time').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  requestAnimationFrame(frame);
 }
-setInterval(()=>{
-  const now=performance.now(); let gap=(now-last)/1000; last=now;
-  if(run){
-    if(demo){S.pow=Math.round(180+20*Math.sin(t/7));S.cad=88;S.hr=140}
-    const m=Math.min(200,Math.max(40,+$('kg').value||75));
-    for(;gap>0&&d<LAP;gap-=0.25){
-      const h=Math.min(gap,0.25), u=Math.max(v,1);
-      const drive=(S.pow||0)*0.975/u;
-      const drag=0.5*1.2*0.32*v*v+(v>0?0.004*m*9.81:0);
-      v=Math.max(0,v+(drive-drag)/m*h); d+=v*h; t+=h;
-    }
-    if(d>=LAP){d=LAP;run=false;$('go').textContent='もう1周';say('ゴール！ タイム '+Math.floor(t/60)+'分'+Math.floor(t%60)+'秒')}
-  }
-  draw();
-},250);
-draw();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
