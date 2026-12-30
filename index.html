@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩湖ライド</title>
+<style>
+:root{color-scheme:light;--bg:#e8efe6;--ink:#14302b;--water:#8fc3cf;--road:#4a5a57;--me:#d6336c;--card:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f201d;--ink:#e4f0ea;--water:#24515f;--road:#93a8a2;--me:#ff6b9d;--card:#193029}}
+body{margin:0 auto;max-width:720px;padding:12px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+h1{font-size:1.3rem;margin:4px 0}
+svg{width:100%;display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid div{background:var(--card);border-radius:8px;padding:8px;font-size:.8rem}
+.grid b{display:block;font-size:1.8rem;font-variant-numeric:tabular-nums}
+button,input{font:inherit;padding:10px;margin:8px 4px 0 0;border-radius:8px;border:1px solid var(--road);background:var(--card);color:var(--ink)}
+input{width:4.5em}
+</style>
+</head>
+<body>
+<h1>彩湖1周 5.3km</h1>
+<svg viewBox="0 0 320 200" role="img" aria-label="コース模式図">
+  <path id="lake" d="M60 30C120 5 170 55 230 60S310 110 285 150S200 190 160 150S90 140 50 120S15 50 60 30Z" fill="var(--water)" stroke="var(--road)" stroke-width="9"/>
+  <circle id="me" r="8" fill="var(--me)" stroke="#fff" stroke-width="2"/>
+</svg>
+<div class="grid">
+  <div>速度 km/h<b id="spd">0.0</b></div>
+  <div>パワー W<b id="pow">--</b></div>
+  <div>ケイデンス rpm<b id="cad">--</b></div>
+  <div>心拍 bpm<b id="hr">--</b></div>
+  <div>距離 km<b id="dist">0.00</b></div>
+  <div>タイム<b id="time">0:00</b></div>
+</div>
+<p id="msg" role="status">機器を接続してから「スタート」を押してください。</p>
+<button id="bt">トレーナー接続</button>
+<button id="bh">心拍計接続</button>
+<button id="bc">ケイデンス接続</button>
+<br>
+<label>体重+自転車 kg <input id="kg" type="number" value="75" min="40" max="180"></label>
+<button id="go">スタート</button>
+<button id="demo">デモ走行</button>
+<script>
+const $=id=>document.getElementById(id), LAP=5300;
+const S={pow:null,cad:null,hr:null}, seen={};
+let v=0,d=0,t=0,run=false,demo=false,last=0,extCad=false,prevCrank=null;
+const say=s=>$('msg').textContent=s;
+
+async function connect(service,char,onData,dev){
+  if(!navigator.bluetooth) throw new Error('このブラウザはBluetooth非対応です。PCかAndroidのChromeで開いてください。');
+  dev||=await navigator.bluetooth.requestDevice({filters:[{services:[service]}]});
+  const svc=await (await dev.gatt.connect()).getPrimaryService(service);
+  const c=await svc.getCharacteristic(char);
+  c.addEventListener('characteristicvaluechanged',e=>onData(e.target.value));
+  await c.startNotifications();
+  dev.addEventListener('gattserverdisconnected',()=>{
+    for(const k of seen[service]||[]) S[k]=null;
+    if(service===0x1816) extCad=false;
+    say((dev.name||'機器')+'の接続が切れました。もう一度接続してください。');
+  });
+  say((dev.name||'機器')+'を接続しました。');
+  return svc;
+}
+function set(svc,key,val){S[key]=val;(seen[svc]||=new Set).add(key)}
+
+function bikeData(x){
+  const f=x.getUint16(0,true); let i=2;
+  if(!(f&1)) i+=2;              // 速度
+  if(f&2) i+=2;                 // 平均速度
+  if(f&4){if(!extCad) set(0x1826,'cad',x.getUint16(i,true)/2); i+=2}
+  if(f&8) i+=2;
+  if(f&16) i+=3;
+  if(f&32) i+=2;
+  if(f&64) set(0x1826,'pow',x.getInt16(i,true));
+}
+function heart(x){set(0x180d,'hr',x.getUint8(0)&1?x.getUint16(1,true):x.getUint8(1))}
+let crankAt=0;
+function csc(x){
+  const f=x.getUint8(0); if(!(f&2)) return;
+  const i=f&1?7:1, rev=x.getUint16(i,true), tm=x.getUint16(i+2,true);
+  extCad=true;
+  if(prevCrank){
+    const dr=(rev-prevCrank[0]+65536)%65536, dt=((tm-prevCrank[1]+65536)%65536)/1024;
+    if(dr&&dt){set(0x1816,'cad',Math.round(dr/dt*60));crankAt=Date.now()}
+    else if(Date.now()-crankAt>2500) set(0x1816,'cad',0);
+  }
+  prevCrank=[rev,tm];
+}
+const guard=fn=>async()=>{try{await fn()}catch(e){say(e.message)}};
+$('bt').onclick=guard(async()=>{
+  if(!navigator.bluetooth) throw new Error('このブラウザはBluetooth非対応です。');
+  const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'NOZA'},{namePrefix:'Xplova'},{services:[0x1826]},{services:[0x1818]}],optionalServices:[0x1826,0x1818]});
+  let svc;
+  try{svc=await connect(0x1826,0x2ad2,bikeData,dev)}
+  catch(e){
+    await connect(0x1818,0x2a63,x=>set(0x1818,'pow',x.getInt16(2,true)),dev);
+    say('パワーのみ受信します（負荷の自動設定はできません）。');return;
+  }
+  try{
+    const cp=await svc.getCharacteristic(0x2ad9);
+    await cp.startNotifications();
+    const send=async a=>{await cp.writeValueWithResponse(new Uint8Array(a));await new Promise(r=>setTimeout(r,300))};
+    await send([0x00]);                    // 制御権の要求
+    await send([0x07]);                    // 開始
+    await send([0x11,0,0,0,0,40,51]);      // 風0, 勾配0%, 転がり抵抗0.004, 空気抵抗0.51
+  }catch(e){say('接続しました（負荷の自動設定は使えません）。')}
+});
+$('bh').onclick=guard(()=>connect(0x180d,0x2a37,heart));
+$('bc').onclick=guard(()=>connect(0x1816,0x2a5b,csc));
+
+function start(isDemo){
+  if(!run&&d>=LAP){d=t=v=0}
+  if(isDemo!==demo){d=t=v=0;S.pow=S.cad=S.hr=null}
+  demo=isDemo; run=!run; last=performance.now();
+  $('go').textContent=run?'一時停止':'スタート';
+  say(run?(demo?'デモ走行中（数値は架空です）':'走行中'):'一時停止中');
+}
+$('go').onclick=()=>start(run?demo:false);
+$('demo').onclick=()=>{if(!run) start(true)};
+
+const path=$('lake'), len=path.getTotalLength();
+function draw(){
+  const p=path.getPointAtLength((d%LAP)/LAP*len);
+  if(d>=LAP){const s=path.getPointAtLength(0);p.x=s.x;p.y=s.y}
+  $('me').setAttribute('cx',p.x);$('me').setAttribute('cy',p.y);
+  $('spd').textContent=(v*3.6).toFixed(1);
+  for(const k of ['pow','cad','hr']) $(k).textContent=S[k]??'--';
+  $('dist').textContent=(d/1000).toFixed(2);
+  $('time').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+}
+setInterval(()=>{
+  const now=performance.now(); let gap=(now-last)/1000; last=now;
+  if(run){
+    if(demo){S.pow=Math.round(180+20*Math.sin(t/7));S.cad=88;S.hr=140}
+    const m=Math.min(200,Math.max(40,+$('kg').value||75));
+    for(;gap>0&&d<LAP;gap-=0.25){
+      const h=Math.min(gap,0.25), u=Math.max(v,1);
+      const drive=(S.pow||0)*0.975/u;
+      const drag=0.5*1.2*0.32*v*v+(v>0?0.004*m*9.81:0);
+      v=Math.max(0,v+(drive-drag)/m*h); d+=v*h; t+=h;
+    }
+    if(d>=LAP){d=LAP;run=false;$('go').textContent='もう1周';say('ゴール！ タイム '+Math.floor(t/60)+'分'+Math.floor(t%60)+'秒')}
+  }
+  draw();
+},250);
+draw();
+</script>
+</body>
+</html>
