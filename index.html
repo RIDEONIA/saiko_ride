@@ -46,7 +46,7 @@ small{display:block;margin-top:6px}
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版45　室内トレーナー専用。自己責任でご利用ください。</small>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版46　室内トレーナー専用。自己責任でご利用ください。</small>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='エラー：'+e.message+'（'+e.lineno+'行）'});
@@ -863,16 +863,37 @@ let meOff=0;
 function steer(gap){
   const near=npc.filter(n=>{n.sp=n.ps===undefined||!gap?0:(wrap(n.s-n.ps+LAP/2)-LAP/2)/gap;n.ps=n.s;
     const m=wrap(n.s-d+LAP/2)-LAP/2;if(Math.abs(m)<100)return true;n.off=0;return false});
-  const self={s:d,x:LANE,off:meOff,to:meTo,sp:v},all=[...near,self];
+  const self={s:d,x:LANE,off:meOff,to:meTo,sp:v},all=[...near,self],obs=[...all,...peds];
+  const rel=(o,at)=>wrap(o.s-at+LAP/2)-LAP/2,bx=o=>o.x+(o.off||0);
+  const slide=(cur,to)=>{const e=to-cur;return cur+Math.sign(e)*Math.min(Math.abs(e)*gap*1.5,.7*gap)}; /* 横移動は毎秒0.7mまで */
+  /* チーム：追いつく前に全員で大きく右へ寄り、抜き終わってから戻る */
+  teams.forEach(tm=>{
+    const mem=tm.members.filter(n=>near.includes(n));if(!mem.length){tm.off=0;return}
+    const blk=obs.filter(o=>!tm.members.includes(o)&&mem.some(n=>{const m=rel(o,n.s),dv=n.sp-o.sp;return dv>.2&&m>-3&&m<Math.max(25,dv*5)}));
+    let to=0;
+    if(blk.length){const x=[-1,-1.5,2.4].find(x=>blk.every(o=>Math.abs(bx(o)-x)>=1));to=(x===undefined?-1.5:x)-LANE}
+    tm.off=slide(tm.off||0,to);
+    const k=Math.max(0,Math.min(1,-tm.off/1.5)); /* 右に寄っている間は、下がる人は左側を下がる */
+    mem.forEach(n=>n.off=tm.off+2*(LANE-n.x)*k);
+  });
+  /* 個人と自分：広く空いている側から、間隔をとって抜く（同じくらいなら右） */
   for(const r of all){
-    if(r===self&&v<.3)continue; /* 止まっているときは動かない */
-    const block=[...all,...peds].filter(o=>{if(o===r)return false;const m=wrap(o.s-r.s+LAP/2)-LAP/2;return r.sp>o.sp+.2&&m>-2.5&&m<Math.max(10,(r.sp-o.sp)*4) /* ゆっくり動くので早めによけ始める */});
-    /* 基本は右側（道路の中央寄り）から抜く。右に場所がないときだけ左へ */
-    const bx=o=>o.x+(o.off||0);let q=0;
-    for(;;){const hit=block.filter(o=>bx(o)-(r.x+q)<.7&&r.x+q-bx(o)<1.1);if(!hit.length)break;q=Math.min(...hit.map(bx))-.75-r.x}
-    if(r.x+q<-1.2)q=[.9,1.5].find(k=>r.x+k<=2.4&&block.every(o=>Math.abs(bx(o)-r.x-k)>=.7))??-1.2-r.x;
-    r.to=q;
-    {const e=r.to-(r.off||0),step=Math.min(Math.abs(e)*gap*1.5,.7*gap);r.off=(r.off||0)+Math.sign(e)*step} /* 横移動は毎秒0.7mまで */
+    if(r.team||(r===self&&v<.3))continue; /* 止まっているときは動かない */
+    const block=[],beside=[];
+    for(const o of obs){if(o===r)continue;const m=rel(o,r.s),dv=r.sp-o.sp;
+      if(dv>.2&&m>-2.5&&m<Math.max(12,dv*5))block.push(o);else if(Math.abs(m)<2.5)beside.push(o)}
+    const room=(list,x)=>Math.min(9,...list.map(o=>Math.abs(bx(o)-x)));
+    const ok=q=>r.x+q>=-2&&r.x+q<=2.4&&room(block,r.x+q)>=1&&room(beside,r.x+q)>=.8;
+    const cost=q=>Math.abs(q)+(q>0?.3:0);
+    let to;
+    if(!block.length)to=room(beside,r.x)>=.8?0:r.to||0;
+    else{
+      let best;
+      for(let k=Math.ceil((-2-r.x)*10);k<=Math.floor((2.4-r.x)*10);k++){const q=k/10;if(ok(q)&&(best===undefined||cost(q)<cost(best)))best=q}
+      if(best===undefined){let far=-1;for(let k=Math.ceil((-2-r.x)*10);k<=Math.floor((2.4-r.x)*10);k++){const q=k/10,g=Math.min(room(block,r.x+q),room(beside,r.x+q)+.2)-cost(q)*.05;if(g>far){far=g;best=q}}}
+      to=r.to!==undefined&&ok(r.to)&&cost(r.to)<=cost(best)+.8?r.to:best; /* ふらつかないように今の進路を優先 */
+    }
+    r.to=to;r.off=slide(r.off||0,to);
     if(r===self)meOff=r.off;
   }
   if(v>=.3)meTo=self.to;
@@ -888,16 +909,16 @@ function clearGate(s,x){
 function view(){
   const fw=head(d),me=pos(d);
   const front=camMode===1,mx=clearGate(d,LANE+meOff),mp=side(d,mx);
-  if(front){cam=[mp[0]+fw[0]*3.4-fw[1]*.65,mp[1]+fw[1]*3.4+fw[0]*.65];dir=unit(cam,mp);eye=elev(d)+1.5}
-  else if(camMode===2){cam=side(d,mx-4.6);dir=[-fw[1],fw[0]];eye=elev(d)+1.6}
-  else{const back=camMode===3?9.5:5.4;cam=[me[0]-fw[0]*back,me[1]-fw[1]*back];dir=fw;eye=elev(d)+(camMode===3?5.2:2.35)}
+  if(front){cam=[mp[0]+fw[0]*2.9-fw[1]*.55,mp[1]+fw[1]*2.9+fw[0]*.55];dir=unit(cam,mp);eye=elev(d)+1.35}
+  else if(camMode===2){cam=side(d,mx-3.9);dir=[-fw[1],fw[0]];eye=elev(d)+1.6}
+  else{const back=camMode===3?8:4.5;cam=[me[0]-fw[0]*back,me[1]-fw[1]*back];dir=fw;eye=elev(d)+(camMode===3?4.4:2.1)}
   camera.position.set(cam[0],eye,-cam[1]);camera.lookAt(cam[0]+dir[0],eye,-cam[1]-dir[1]);
   far.position.set(cam[0],0,-cam[1]);const a=wrap(d);fuji.forEach(f=>f.visible=a>LEG-6&&a<LEG+40);
   const wa=wind.from*Math.PI/180,k=Math.min(wind.ms/7,1)*.35;uni.uW.value.set(-Math.sin(wa)*k,Math.cos(wa)*k);uni.uT.value=performance.now()/1000;
   made.forEach(r=>r.g3.visible=false);
-  g.clearRect(0,0,W,H);show(ME,ME,d,mx,phase,1.2);const mine=made.get(ME);if(mine)mine.hd.rotation.y=front?-.22:0;
+  g.clearRect(0,0,W,H);show(ME,ME,d,mx,phase,1);const mine=made.get(ME);if(mine)mine.hd.rotation.y=front?-.22:0;
   const names=[];
-  const near=npc.map(n=>({n,ahead:wrap(n.s-d+20)-20})).filter(q=>q.ahead>-10&&q.ahead<80&&!(front&&q.ahead>0&&q.ahead<6)).sort((a,b)=>Math.abs(a.ahead)-Math.abs(b.ahead)).slice(0,12);
+  const near=npc.map(n=>({n,ahead:wrap(n.s-d+20)-20})).filter(q=>q.ahead>-10&&q.ahead<80&&!(front&&q.ahead>0&&q.ahead<6)&&(camMode===2||toCam(side(q.n.s,q.n.x+(q.n.off||0)))[1]>2.8)).sort((a,b)=>Math.abs(a.ahead)-Math.abs(b.ahead)).slice(0,12);
   near.forEach(({n})=>{n.rx=clearGate(n.s,n.x+(n.off||0));show(n,n.look,n.s,n.rx,n.phase,n.size);if(n.team&&!names.some(q=>q.team===n.team))names.push(n)});
   if(lady)lady.g3.visible=false;
   {const a=wrap(walker.s-d+20)-20;if(a>-10&&a<80&&!(front&&a>0&&a<6)&&!(camMode===2&&Math.abs(a)<3))showLady()}
