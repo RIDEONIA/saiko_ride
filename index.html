@@ -46,7 +46,7 @@ small{display:block;margin-top:6px}
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版38　室内トレーナー専用。自己責任でご利用ください。</small>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版41　室内トレーナー専用。自己責任でご利用ください。</small>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='エラー：'+e.message+'（'+e.lineno+'行）'});
@@ -196,6 +196,56 @@ const moved=sisters.map(n=>oldFtp(soloNames.indexOf(n)));moved.push(moved.reduce
 [['ぎゅんたろう',6.4,'AU',66,'#f4f4f4','#d6212f'],['そよかぜまる',5.8,'CA',61,'#29a8d8','#fff'],['ごうそくん',5.6,'PL',81,'#d6212f','#fff'],['かるがるん',5.5,'PT',60,'#222','#ffd23f'],
  ['さくせす',5.2,'GB',70,'#e85d9a','#222'],['ばくそうる',5.7,'AT',75,'#24307a','#f08a00'],['ずばぬけん',5.4,'NZ',68,'#f2c500','#222'],['ちぇれすて',1.6,'IT',57,'#7fd4c8','#222']]
 .forEach(([name,wkg,cc,kg,c,t],i)=>rider1('',name,wkg,c,t,150+i*LAP/8,(.5+rnd(0,1.9)),{cc,kg,fix:true}));
+/* 名簿の入れ替え（残る走者の強さは変えない） */
+{
+  const by=m=>npc.find(n=>n.name===m);
+  /* チームの交代：名前を差し替え */
+  [['ひききち','あらかわ'],['ぐるりん','すぽーく'],['ちぎりん','こーなりん'],['ぽたじろう','いるま'],['むかいや','おっぺ'],['のぼりん','こまがわ'],
+   ['ときがわ','さだみね'],['しろいし','しょうまる'],['かばさか','やまぶし']].forEach(([a,b])=>by(a).name=b);
+  'ぐいぐい ろんぐお あしどめ ぎあまる らすとん たいやん ぎゅんたろう そよかぜまる ごうそくん かるがるん ばくそうる ずばぬけん まんぷく'.split(' ').forEach(m=>npc.splice(npc.indexOf(by(m)),1));
+  /* 新しい個人 */
+  'しーとぽす くりーと けーじ どろはん したはん くろもり れーぱん とれいん あたっく にげきり ぶるべん えんでゅろ だうんひる にほんぎ ねのごんげん ありま つきがわ'.split(' ')
+    .forEach((m,i)=>{const [c,t]=JERSEY[(i+5)%JERSEY.length];rider1('',m,1.6+((i*7)%17)*.18,c,t,60+i*LAP/17,(.5+rnd(0,1.9)))});
+  /* 新しいチーム */
+  [['まんぷく超特急','#f2c500','じぇらーと わらかつ みそぽて ぜりーふら かわはば ぶたみそ',[3.4,2.6,3.0,3.8,2.9,3.2],230,1],
+   ['荒川峠被害者の会','#7b3fb5','あしつり しりいた さがん だんしんぐ かりばざか かあぶり',[1.8,1.6,2.4,2.2,2.6,2.0],150,3],
+   ['ときがわマウンテン','#8a5a2b','ときがわ しろいし かばさか どうだいら まつごう たかしの',[3.8,4.2,3.5,4.0,3.3,3.6],230,5]
+  ].forEach(([name,color,names,w,ftp,k])=>{
+    const members=names.split(' ').map((m,i)=>rider1(name,m,w[i],color,'#fff',0,1.2,{kg:56+(i*7)%16,fix:true}));
+    const team={s:80+k*LAP/6+LAP/12,climb:false,rot:30,members,speed:speedFor(ftp/62,62)*1.06,timer:k*3};
+    members.forEach((n,i)=>{n.back=i*2.2;n.s=wrap(team.s-n.back)});teams.push(team);
+  });
+}
+/* チーム替え */
+{
+  const by=m=>npc.find(n=>n.name===m);
+  const tmOf=name=>teams.find(t=>t.members[0].team===name);
+  const color=new Map(teams.map(t=>[t,t.members[0].look.jersey]));
+  const leave=n=>{teams.forEach(t=>{const i=t.members.indexOf(n);if(i>=0)t.members.splice(i,1)});};
+  const join=(team,names)=>{const t=tmOf(team),c=color.get(t);names.split(' ').forEach(m=>{const n=by(m);leave(n);
+    n.team=team;n.fix=true;n.x=1.2;n.look.jersey=c;n.look.trim='#fff';t.members.push(n)})};
+  const solo=names=>names.split(' ').forEach((m,i)=>{const n=by(m),[c,tr]=JERSEY[(i+2)%JERSEY.length];leave(n);
+    n.team='';n.x=.5+rnd(0,1.9);n.look.jersey=c;n.look.trim=tr});
+  join('ときがわマウンテン','さだみね');
+  join('クライムさいたま','かあぶり');
+  join('荒川峠被害者の会','よれよれ へろへろ どんまい たちこぎ');
+  join('道満おーるすたー','おにひき');
+  join('戸田ホイールズ','ばるぶ りむりむ りむうち ちゆぶら');
+  solo('あーれん さがん だんしんぐ');
+  ['ときがわ','かりばざか'].forEach(m=>{const n=by(m);leave(n);npc.splice(npc.indexOf(n),1)});
+  by('さだみね').wkg=3.7;
+  teams.forEach(tm=>tm.members.forEach((n,i)=>{n.back=i*2.2;n.s=wrap(tm.s-n.back)}));
+}
+/* 追加の個人 */
+'ろーらー ちゆぶれす かまぶし ななえ あまめざす あずま ていぴゆ'.split(' ')
+  .forEach((m,i)=>{const [c,t]=JERSEY[(i+1)%JERSEY.length];rider1('',m,2+((i*5)%13)*.2,c,t,40+i*LAP/7,(.5+rnd(0,1.9)))});
+/* おれさまワンマンズ：おれさまは先頭固定、後ろの5人だけが10秒ごとに交代 */
+{
+  const name='おれさまワンマンズ',w=[3.5,2.9,3.0,2.8,3.1,2.7];
+  const members=['おれさま','1','2','3','4','5'].map((m,i)=>rider1(name,m,w[i],'#b3122b','#ffd23f',0,1.2,{kg:i?56+(i*7)%16:68,fix:true}));
+  const team={s:80+2.5*LAP/6,climb:false,rot:10,lead:true,members,speed:speedFor(3.5,62)*1.06,timer:0};
+  members.forEach((n,i)=>{n.back=i*2.2;n.s=wrap(team.s-n.back)});teams.push(team);
+}
 /* 走行：チームは一列で、15秒ごとに先頭が交代して最後尾へ */
 const slope=s=>{const q=grade(s);return q>0?.7:q<0?1.25:1};
 function ride(gap){
@@ -203,8 +253,8 @@ function ride(gap){
     const up=tm.climb&&grade(tm.s)>0;
     tm.s=wrap(tm.s+Math.max(1,(up?10.5:tm.speed*slope(tm.s))+.6*windAt(tm.s).along)*gap);
     if(tm.climb)tm.members.forEach(n=>n.wkg=grade(n.s)>0?10:2.5);tm.timer+=gap;
-    if(tm.timer>=tm.rot){tm.timer=0;const f=tm.members.shift();f.drop=0;tm.members.push(f)}
-    const dur=tm.rot<10?7:12,out=tm.rot<10?.75:1.3;
+    if(tm.timer>=tm.rot){tm.timer=0;const f=tm.members.splice(tm.lead?1:0,1)[0];f.drop=0;tm.members.push(f)}
+    const dur=tm.lead?8:tm.rot<10?7:12,out=tm.rot<10||tm.lead?.75:1.3;
     tm.members.forEach((n,i)=>{const diff=i*2.2-n.back;
       if(n.drop!=null){ /* 下がる：残り時間で残りの距離を詰め、集団のすぐ横を走る */
         n.back+=diff*Math.min(1,gap/Math.max(dur-n.drop,gap));n.drop+=gap;
@@ -241,7 +291,7 @@ function panels(){
   });
   g.restore();
 }
-const GIRL=['べるる','くりんちゃ','はぶぶ','いちまるこ','ちぇれすて'];
+const GIRL=['ななえ','べるる','くりんちゃ','はぶぶ','いちまるこ','ちぇれすて'];
 npc.forEach(n=>{const f=/ん$/.test(n.name||'')||n.team==='彩湖しすたーず'||GIRL.includes(n.name);n.look.male=!f;n.look.tail=f;n.size=f?Math.min(n.size,.94):Math.max(n.size,.98)});
 const BIKES=['#111','#f4f4f4','#111','#c9302c','#f4f4f4','#1f5fbf','#111','#f4f4f4','#f08a00','#111','#2a9d50','#f4f4f4'];
 npc.forEach((n,i)=>{n.look.bike=BIKES[i%BIKES.length];n.look.tt=!n.team&&(i%5===2||n.name==='ごうそくん')});
