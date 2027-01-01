@@ -46,7 +46,7 @@ small{display:block;margin-top:6px}
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版37　室内トレーナー専用。自己責任でご利用ください。</small>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版38　室内トレーナー専用。自己責任でご利用ください。</small>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='エラー：'+e.message+'（'+e.lineno+'行）'});
@@ -140,7 +140,7 @@ function pos(s){
   const a=pts[lo-1],b=pts[lo%pts.length],f=(s-cum[lo-1])/(cum[lo]-cum[lo-1]||1);
   return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
 }
-const head=s=>unit(pos(s-4),pos(s+4));
+const head=s=>unit(pos(s-1),pos(s+5));
 const side=(s,m)=>{const p=pos(s),h=head(s);return[p[0]-h[1]*m,p[1]+h[0]*m]};
 /* 標高：北端の先で6m下り、南端の手前で6m上り、北向きは土手の上 */
 const R=120;
@@ -201,23 +201,23 @@ const slope=s=>{const q=grade(s);return q>0?.7:q<0?1.25:1};
 function ride(gap){
   teams.forEach(tm=>{
     const up=tm.climb&&grade(tm.s)>0;
-    tm.s=wrap(tm.s+(up?10.5:tm.speed*slope(tm.s))*gap);
+    tm.s=wrap(tm.s+Math.max(1,(up?10.5:tm.speed*slope(tm.s))+.6*windAt(tm.s).along)*gap);
     if(tm.climb)tm.members.forEach(n=>n.wkg=grade(n.s)>0?10:2.5);tm.timer+=gap;
     if(tm.timer>=tm.rot){tm.timer=0;const f=tm.members.shift();f.drop=0;tm.members.push(f)}
     const dur=tm.rot<10?7:12,out=tm.rot<10?.75:1.3;
     tm.members.forEach((n,i)=>{const diff=i*2.2-n.back;
       if(n.drop!=null){ /* 下がる：残り時間で残りの距離を詰め、集団のすぐ横を走る */
         n.back+=diff*Math.min(1,gap/Math.max(dur-n.drop,gap));n.drop+=gap;
-        n.x=1.5-out*Math.max(0,Math.min(1,n.drop/1.2,(dur-n.drop)/1.2));
+        n.x=1.2-out*Math.max(0,Math.min(1,n.drop/1.2,(dur-n.drop)/1.2));
         if(n.drop>=dur)n.drop=null}
-      else{n.back+=Math.max(-gap,Math.min(gap,diff));n.x=1.5}
+      else{n.back+=Math.max(-gap,Math.min(gap,diff));n.x=1.2}
       n.s=wrap(tm.s-n.back);n.phase+=9*gap});
   });
-  npc.forEach(n=>{if(n.team)return;n.s=wrap(n.s+n.kmh/3.6*slope(n.s)*gap);n.phase+=9*gap});
+  npc.forEach(n=>{if(n.team)return;n.s=wrap(n.s+Math.max(1,n.kmh/3.6*slope(n.s)+.6*windAt(n.s).along)*gap);n.phase+=9*gap});
 }
 /* ドラフティング：1〜8m前に走者がいれば空気抵抗が20%減る */
 let draft=false;
-const drafting=()=>npc.some(n=>{const m=wrap(n.s-d);return m>.8&&m<8&&Math.abs(n.x-1.5)<2});
+const drafting=()=>npc.some(n=>{const m=wrap(n.s-d);return m>.8&&m<8&&Math.abs(n.x-1.2)<2});
 
 let laps=[],lapAt=0,lapNo=0;
 const mmss=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
@@ -373,7 +373,7 @@ function map(){
   for(let tx=Math.floor(x0/256);tx*256<x0+720;tx++)for(let ty=Math.floor(y0/256);ty*256<y0+720;ty++){
     const key=z+'/'+tx+'/'+ty;
     const im=tiles[key]||=tile(z,tx,ty);total++;
-    if(im.complete&&im.naturalWidth){m.drawImage(im,tx*256-x0,ty*256-y0);ok++}else if(im.failed)ng++;
+    if(im.complete&&im.naturalWidth){m.filter='saturate(1.6) contrast(1.35) brightness(.88)';m.drawImage(im,tx*256-x0,ty*256-y0);m.filter='none';ok++}else if(im.failed)ng++;
   }
   const status=()=>{if(ok<total){m.fillStyle='#fff';m.font='bold 44px sans-serif';m.fillText((ng?'写真の読込失敗 ':'写真を読込中 ')+ok+'/'+total,20,700)}};
   const xy=p=>{const q=merc(...ll(p),z);return[q[0]-x0,q[1]-y0]};
@@ -573,16 +573,17 @@ const P=([x,y,z])=>new THREE.Vector3(-x,y,z); /* x:右 y:上 z:前 */
 const seg3=(g,r,c,...q)=>{for(let i=1;i<q.length;i++)mk(g,r,c).set(q[i-1],q[i])};
 /* 胴体：腰のくびれと胸のふくらみがある1つながりの形 */
 const PROF=[[-.5,.1],[-.34,.108],[-.14,.09],[.08,.108],[.27,.132],[.4,.128],[.47,.095],[.5,.045]];
-const prof=y=>{for(let i=1;i<PROF.length;i++){const[a,ra]=PROF[i-1],[b,rb]=PROF[i];if(y<=b)return ra+(rb-ra)*(y-a)/(b-a)}return .045};
+const PROFM=[[-.5,.114],[-.34,.121],[-.14,.118],[.08,.124],[.27,.137],[.4,.132],[.47,.1],[.5,.048]];
+const prof=(y,m)=>{const Q=m?PROFM:PROF;for(let i=1;i<Q.length;i++){const[a,ra]=Q[i-1],[b,rb]=Q[i];if(y<=b)return ra+(rb-ra)*(y-a)/(b-a)}return .045};
 const slices={};
-const slice=(y0,y1,k)=>slices[y0+','+y1+','+k]||=new THREE.LatheGeometry([y0,...PROF.map(q=>q[0]).filter(y=>y>y0&&y<y1),y1].map(y=>new THREE.Vector2(prof(y)*k,y)),24);
+const slice=(y0,y1,k,m)=>slices[y0+','+y1+','+k+','+!!m]||=new THREE.LatheGeometry([y0,...PROF.map(q=>q[0]).filter(y=>y>y0&&y<y1),y1].map(y=>new THREE.Vector2(prof(y,m)*k,y)),24);
 function torso(u,L){
   const a=P([0,1.0,-.27]),b=P([0,1.31,.17]),d=b.clone().sub(a),len=d.length(),g=new THREE.Group();g.position.copy(a.clone().add(b).multiplyScalar(.5));g.quaternion.setFromUnitVectors(UP,d.normalize());u.add(g);
-  const put=(y0,y1,c,k,line)=>{const m=add3(g,slice(y0,y1,k),c,null,[L.male?1.24:1.08,len,L.male?.86:.8]);if(line)inkAdd(m,1.07,1);return m};
+  const put=(y0,y1,c,k,line)=>{const m=add3(g,slice(y0,y1,k,L.male),c,null,[L.male?1.24:1.08,len,L.male?.86:.8]);if(line)inkAdd(m,1.07,1);return m};
   put(-.5,.5,L.jersey,1,true);
   put(-.5,-.4,L.band?'#214c34':L.trim,1.035); /* すそ */
   if(!L.band){put(.02,.14,L.trim,1.035);put(.15,.18,'#ffffff',1.035)} /* 胸の帯 */
-  const z=y=>prof(y)*.82*1.05+.003;
+  const z=y=>prof(y,L.male)*.82*1.05+.003;
   const zc=dim(L.jersey,.72),zip=(par,a,b)=>{const w=b.clone().sub(a),m=add3(par,tube,zc,a.clone().add(b).multiplyScalar(.5),[.005,w.length(),.005]);m.quaternion.setFromUnitVectors(UP,w.normalize())};
   for(const [y0,y1] of [[.19,.31],[.31,.43]])zip(g,new THREE.Vector3(0,y0*len,z(y0)),new THREE.Vector3(0,y1*len,z(y1)));
   mk(u,.066,L.jersey,.056).set([0,1.28,.15],[0,1.395,.262]); /* 首まで閉じた襟 */
@@ -678,11 +679,13 @@ function makeHead(u,L){
     else{lock([e*HR*.9,.08,.075],[e*HR*.86,-.2,.095],.036);lock([e*HR*.98,.05,.02],[e*HR*1.02,-.14,.02],.036)}}
   S('#ffffff',-.06,.125,HR*.93,.042,.009,.006).rotation.z=.35; /* 髪のつや */
   const style=male?'short':['pony','twin','bun','bob'][i%4],band=['#ff6f91','#ffd23f','#5ad1ff','#ff8a3d'][i%4];
-  if(style==='pony'){S(band,0,-.05,-HR*1.08,.04,.04,.04,true);[[0,-.08,-1.3,.068],[0,-.135,-1.48,.07],[0,-.195,-1.56,.058],[0,-.25,-1.55,.042],[0,-.29,-1.46,.024]].forEach(([x,y,k,r])=>S(L.hair,x,y,HR*k,r,r*1.25,r,true))}
-  if(style==='twin')for(const e of [-1,1]){S(band,e*HR*1.04,-.04,-.07,.034,.034,.034,true);S(L.hair,e*HR*1.24,-.11,-.085,.058,.083,.058,true);S(L.hair,e*HR*1.32,-.195,-.085,.041,.07,.041,true)}
-  if(style==='bun'){for(const e of [-1,1])S(L.hair,e*.11,-.08,-HR*.96,.066,.066,.066,true);S(band,0,-.09,-HR*1.04,.026,.026,.026)}
-  if(style==='bob')for(const e of [-1,0,1])S(L.hair,e*.1,-.105,-.09-(e?0:.04),.085,.075,.08,true);
-  if(style==='short')for(const x of [-.09,-.03,.03,.09])S(L.hair,x,-.062,-.148+Math.abs(x)*.25,.038,.052,.038);
+  const tail=new THREE.Group(),py=0,pz=-HR*.9;tail.position.copy(P([0,py,pz]));hd.add(tail);hd.userData.tail=tail;
+  const T=(c,x,y,z,sx,sy,sz,line)=>S(c,x,y-py,z-pz,sx,sy,sz,line,tail);
+  if(style==='pony'){T(band,0,-.05,-HR*1.08,.04,.04,.04,true);[[0,-.08,-1.3,.068],[0,-.135,-1.48,.07],[0,-.195,-1.56,.058],[0,-.25,-1.55,.042],[0,-.29,-1.46,.024]].forEach(([x,y,k,r])=>T(L.hair,x,y,HR*k,r,r*1.25,r,true))}
+  if(style==='twin')for(const e of [-1,1]){T(band,e*HR*1.04,-.04,-.07,.034,.034,.034,true);T(L.hair,e*HR*1.24,-.11,-.085,.058,.083,.058,true);T(L.hair,e*HR*1.32,-.195,-.085,.041,.07,.041,true)}
+  if(style==='bun'){for(const e of [-1,1])T(L.hair,e*.11,-.08,-HR*.96,.066,.066,.066,true);T(band,0,-.09,-HR*1.04,.026,.026,.026)}
+  if(style==='bob')for(const e of [-1,0,1])T(L.hair,e*.1,-.105,-.09-(e?0:.04),.085,.075,.08,true);
+  if(style==='short')for(const x of [-.09,-.03,.03,.09])T(L.hair,x,-.062,-.148+Math.abs(x)*.25,.038,.052,.038);
   /* ヘルメット（大きめ・少し後ろにかぶる） */
   const hm=new THREE.Group();hm.position.copy(P([0,.07,-.012]));hm.rotation.x=-.2;hd.add(hm);
   ink(add3(hm,dome,L.helmet,null,[HR*1.22,HR*1.05,HR*1.3]));
@@ -699,7 +702,7 @@ function makeRider(L){
   const g3=new THREE.Group();g3.rotation.order='YXZ';const wheels=bike(g3,L);
   const sh=new THREE.Mesh(new THREE.CircleGeometry(1,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.scale.set(.32,.65,1);sh.position.y=-.03;g3.add(sh);
   const legs=[-1,1].map(sd=>({sd,thigh:mk(g3,.08,L.skin,.05),short:mk(g3,.091,'#262b38',.071),hem:mk(g3,.073,L.band?'#214c34':L.trim,.071),calf:mk(g3,.054,L.skin,.031),sock:mk(g3,.039,'#ffffff',.037),shoe:mk(g3,.052,'#2b2d38',.04),sole:mk(g3,.022,'#eef0f4')}));
-  const hip=add3(g3,ball2,'#262b38',P([0,.995,-.275]),[.125,.095,.115]);inkAdd(hip,1.07);
+  const hip=add3(g3,ball2,'#262b38',P([0,.995,-.275]),L.male?[.14,.1,.122]:[.125,.095,.115]);inkAdd(hip,1.07);
   const up=new THREE.Group();up.position.copy(P([0,1.02,-.25]));g3.add(up);const u=new THREE.Group();u.position.copy(P([0,-1.02,.25]));up.add(u);
   torso(u,L);
   mk(u,.038,L.skin,.034).set([0,1.3,.18],[0,1.4,.27]); /* 首 */
@@ -733,6 +736,9 @@ function show(key,L,s,x,ph,size){
   const f=r.hd.userData.face,t=performance.now()/1000+f.t,gr=grade(s);
   const ex=t%4.3<.14?'blink':stop?(t%6<1.6?'joy':'open'):gr>0?'effort':gr<0||t%9<2.2?'joy':f.base;
   f.m.material=faceTex(f.eye,ex,f.male);
+  const w=windAt(s),own=stop||halted&&L!==ME?0:L===ME?v:(key.kmh||0)/3.6,air=own-w.along,gust=Math.min(1,Math.abs(air)/7+Math.abs(w.right)/4),tl=r.hd.userData.tail;
+  tl.rotation.x=Math.max(-.15,Math.min(1.15,air*.1))+Math.sin(t*13)*.16*gust;
+  tl.rotation.z=Math.max(-.55,Math.min(.55,-w.right*.12))+Math.sin(t*9)*.07*gust;
 }
 /* 休憩所の7人 */
 RESTERS.forEach(([m,ds,color,sit])=>{const p=along(m,ds),g3=new THREE.Group();g3.position.copy(V(p));g3.rotation.y=m*ds;scene.add(g3);
@@ -749,11 +755,11 @@ function onPhoto(){
   lake.visible=false;plant();
   for(const r of ramps)ribbon(r.length-1,i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]-u[1]*3,r[i][1]+u[0]*3,r[i][2]+.02]},i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]+u[1]*3,r[i][1]-u[0]*3,r[i][2]+.02]},'#5d6366');
 }
-const LANE=1.5; /* 道路の中心から左へ（m） */
+const LANE=1.2; /* 道路の中心から左へ（m） */
 function view(){
   const fw=head(d),me=pos(d);
-  const mp=side(d,LANE);cam=front?[mp[0]+fw[0]*2.9-fw[1]*.55,mp[1]+fw[1]*2.9+fw[0]*.55]:pos(d-5.2);
-  dir=unit(cam,front?mp:pos(d+10));eye=elev(d)+(front?1.35:2.35);
+  const mp=side(d,LANE);cam=front?[mp[0]+fw[0]*2.9-fw[1]*.55,mp[1]+fw[1]*2.9+fw[0]*.55]:[me[0]-fw[0]*5.4,me[1]-fw[1]*5.4];
+  dir=front?unit(cam,mp):fw;eye=elev(d)+(front?1.35:2.35);
   camera.position.set(cam[0],eye,-cam[1]);camera.lookAt(cam[0]+dir[0],eye,-cam[1]-dir[1]);
   far.position.set(cam[0],0,-cam[1]);const a=wrap(d);fuji.forEach(f=>f.visible=a>LEG-6&&a<LEG+40);
   const wa=wind.from*Math.PI/180,k=Math.min(wind.ms/7,1)*.35;uni.uW.value.set(-Math.sin(wa)*k,Math.cos(wa)*k);uni.uT.value=performance.now()/1000;
@@ -790,7 +796,7 @@ function frame(now){
   const gap=Math.min((now-last)/1000,1);last=now;
   if(run&&demo){S.pow=180;S.cad=88;S.hr=140}
   const kg=Math.max(30,+$('kg').value||67)+8,u=Math.max(v,1); /* バイク8kg */
-  v=Math.max(0,v+((S.pow||0)*.975/u-(run?.192*(draft?.8:1)*(v-windAt(d).along)*Math.abs(v-windAt(d).along):.192*v*v)-(v>0?.039*kg:0)-(run?kg*9.81*grade(d):0))/kg*gap);
+  if(!halted)v=Math.max(0,v+((S.pow||0)*.975/u-(run?.192*(draft?.8:1)*(v-windAt(d).along)*Math.abs(v-windAt(d).along):.192*v*v)-(v>0?.039*kg:0)-(run?kg*9.81*grade(d):0))/kg*gap);
   if(!halted)ride(gap);draft=run&&drafting();
   const gv=run?Math.round(grade(d)*10000):0;
   const hw=run?Math.round(-windAt(d).along)*1000:0,key=gv+','+hw;
