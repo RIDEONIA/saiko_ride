@@ -34,7 +34,7 @@ small{display:block;margin-top:6px}
 </div>
 <canvas id="map" width="720" height="720" aria-label="彩湖の地図"></canvas>
 </div>
-<div class="row"><button id="go">スタート</button><button id="demo">デモ走行</button><button id="shot">写真を撮る</button><button id="face">顔を見る</button></div>
+<div class="row"><button id="go">スタート</button><button id="demo">デモ走行</button><button id="shot">写真を撮る</button><button id="face">カメラ位置変更</button></div>
 <div class="row"><button id="bt">トレーナー接続</button><button id="bh">心拍計接続</button><button id="bc">ケイデンス接続</button></div>
 <p id="hint" hidden>↓ 下の欄に体重を入力してください</p>
 <p id="msg" role="status">機器を接続して「スタート」を押してください。</p>
@@ -46,7 +46,7 @@ small{display:block;margin-top:6px}
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版41　室内トレーナー専用。自己責任でご利用ください。</small>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版45　室内トレーナー専用。自己責任でご利用ください。</small>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='エラー：'+e.message+'（'+e.lineno+'行）'});
@@ -204,7 +204,7 @@ const moved=sisters.map(n=>oldFtp(soloNames.indexOf(n)));moved.push(moved.reduce
    ['ときがわ','さだみね'],['しろいし','しょうまる'],['かばさか','やまぶし']].forEach(([a,b])=>by(a).name=b);
   'ぐいぐい ろんぐお あしどめ ぎあまる らすとん たいやん ぎゅんたろう そよかぜまる ごうそくん かるがるん ばくそうる ずばぬけん まんぷく'.split(' ').forEach(m=>npc.splice(npc.indexOf(by(m)),1));
   /* 新しい個人 */
-  'しーとぽす くりーと けーじ どろはん したはん くろもり れーぱん とれいん あたっく にげきり ぶるべん えんでゅろ だうんひる にほんぎ ねのごんげん ありま つきがわ'.split(' ')
+  'しーとぽす くりーと けーじ どろはん したはん くろもり れーぱん とれいん あたっく にげきり ぶるべん えんでゅろ だうんひる にほんぎ ねのごん ありま つきがわ'.split(' ')
     .forEach((m,i)=>{const [c,t]=JERSEY[(i+5)%JERSEY.length];rider1('',m,1.6+((i*7)%17)*.18,c,t,60+i*LAP/17,(.5+rnd(0,1.9)))});
   /* 新しいチーム */
   [['まんぷく超特急','#f2c500','じぇらーと わらかつ みそぽて ぜりーふら かわはば ぶたみそ',[3.4,2.6,3.0,3.8,2.9,3.2],230,1],
@@ -428,7 +428,7 @@ function map(){
   const status=()=>{if(ok<total){m.fillStyle='#fff';m.font='bold 44px sans-serif';m.fillText((ng?'写真の読込失敗 ':'写真を読込中 ')+ok+'/'+total,20,700)}};
   const xy=p=>{const q=merc(...ll(p),z);return[q[0]-x0,q[1]-y0]};
   m.beginPath();mid.forEach((p,i)=>m[i?'lineTo':'moveTo'](...xy(p)));m.strokeStyle='#ffd23f';m.lineWidth=12;m.stroke();
-  npc.forEach(n=>{m.beginPath();m.arc(...xy(pos(n.s)),9,0,7);m.fillStyle=n.look.jersey;m.fill()});
+  npc.forEach(n=>{m.beginPath();m.arc(...xy(pos(n.s)),9,0,7);m.fillStyle=n.team?n.look.jersey:'#000';m.fill();m.strokeStyle='#fff';m.lineWidth=2.5;m.stroke()});
   m.beginPath();m.arc(...xy(pos(d)),22,0,7);m.fillStyle='#d6336c';m.fill();m.strokeStyle='#fff';m.lineWidth=7;m.stroke();status();
 }
 
@@ -525,11 +525,13 @@ $('up').onclick=()=>{$('done').close();window.open('https://www.strava.com/uploa
 $('close').onclick=()=>$('done').close();
 
 /* 走行中の写真（ボタンで撮影して、その場で保存） */
-let front=false;
+/* カメラ位置：0 後ろ / 1 前（顔）/ 2 横 / 3 上 */
+const CAMS=['後ろから','前から','横から','上から'];
+let camMode=0;
 function snap(){
-  const was=front;front=true;view(); /* 顔が写る向きで撮る */
+  const was=camMode;camMode=1;view(); /* 顔が写る向きで撮る */
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage($('gl'),0,0);
-  front=was;view();
+  camMode=was;view();
   x.fillStyle='#10241fdd';x.fillRect(0,H-90,W,90);x.fillStyle='#fff';x.font='bold 30px sans-serif';
   x.fillText('彩湖ライド　'+(d/1000).toFixed(2)+'km　'+mmss(t),20,H-52);
   x.fillText((v*3.6).toFixed(1)+'km/h　'+(S.pow??'--')+'W　'+(S.hr??'--')+'bpm',20,H-14);
@@ -537,7 +539,7 @@ function snap(){
   c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='saiko_'+Date.now()+'.jpg';a.click();say('写真をダウンロードに保存しました。')},'image/jpeg',.9);
 }
 $('shot').onclick=snap;
-$('face').onclick=()=>{front=!front;$('face').textContent=front?'後ろから':'顔を見る'};
+$('face').onclick=()=>{camMode=(camMode+1)%CAMS.length;say('カメラ：'+CAMS[camMode])};
 
 $('paused').addEventListener('close',()=>$('abort').textContent='中止する');
 $('abort').onclick=()=>{
@@ -626,16 +628,23 @@ const PROF=[[-.5,.1],[-.34,.108],[-.14,.09],[.08,.108],[.27,.132],[.4,.128],[.47
 const PROFM=[[-.5,.114],[-.34,.121],[-.14,.118],[.08,.124],[.27,.137],[.4,.132],[.47,.1],[.5,.048]];
 const prof=(y,m)=>{const Q=m?PROFM:PROF;for(let i=1;i<Q.length;i++){const[a,ra]=Q[i-1],[b,rb]=Q[i];if(y<=b)return ra+(rb-ra)*(y-a)/(b-a)}return .045};
 const slices={};
-const slice=(y0,y1,k,m)=>slices[y0+','+y1+','+k+','+!!m]||=new THREE.LatheGeometry([y0,...PROF.map(q=>q[0]).filter(y=>y>y0&&y<y1),y1].map(y=>new THREE.Vector2(prof(y,m)*k,y)),24);
+const bust=(y,m)=>m?0:.32*Math.exp(-(((y-.17)/.11)**2));
+function slice(y0,y1,k,m){
+  const key=y0+','+y1+','+k+','+!!m;if(slices[key])return slices[key];
+  const ys=[y0,...[...PROF.map(q=>q[0]),...(m?[]:[.03,.13,.17,.22])].filter(y=>y>y0&&y<y1).sort((a,b)=>a-b),y1];
+  const geo=new THREE.LatheGeometry(ys.map(y=>new THREE.Vector2(prof(y,m)*k,y)),24);
+  const q=geo.attributes.position;if(!m&&q)for(let i=0;i<q.count;i++){const x=q.getX(i),y=q.getY(i),z=q.getZ(i);if(z>0)q.setZ(i,z*(1+bust(y,m)*z*z/(x*x+z*z)))}
+  return slices[key]=geo;
+}
 function torso(u,L){
   const a=P([0,1.0,-.27]),b=P([0,1.31,.17]),d=b.clone().sub(a),len=d.length(),g=new THREE.Group();g.position.copy(a.clone().add(b).multiplyScalar(.5));g.quaternion.setFromUnitVectors(UP,d.normalize());u.add(g);
   const put=(y0,y1,c,k,line)=>{const m=add3(g,slice(y0,y1,k,L.male),c,null,[L.male?1.24:1.08,len,L.male?.86:.8]);if(line)inkAdd(m,1.07,1);return m};
   put(-.5,.5,L.jersey,1,true);
   put(-.5,-.4,L.band?'#214c34':L.trim,1.035); /* すそ */
   if(!L.band){put(.02,.14,L.trim,1.035);put(.15,.18,'#ffffff',1.035)} /* 胸の帯 */
-  const z=y=>prof(y,L.male)*.82*1.05+.003;
+  const z=y=>prof(y,L.male)*.82*1.05*(1+bust(y,L.male))+.003;
   const zc=dim(L.jersey,.72),zip=(par,a,b)=>{const w=b.clone().sub(a),m=add3(par,tube,zc,a.clone().add(b).multiplyScalar(.5),[.005,w.length(),.005]);m.quaternion.setFromUnitVectors(UP,w.normalize())};
-  for(const [y0,y1] of [[.19,.31],[.31,.43]])zip(g,new THREE.Vector3(0,y0*len,z(y0)),new THREE.Vector3(0,y1*len,z(y1)));
+  for(const [y0,y1] of [[.19,.25],[.25,.31],[.31,.43]])zip(g,new THREE.Vector3(0,y0*len,z(y0)),new THREE.Vector3(0,y1*len,z(y1)));
   mk(u,.066,L.jersey,.056).set([0,1.28,.15],[0,1.395,.262]); /* 首まで閉じた襟 */
   zip(u,P([0,1.232,.2]),P([0,1.357,.31]));
 }
@@ -736,6 +745,7 @@ function makeHead(u,L){
   if(style==='bun'){for(const e of [-1,1])T(L.hair,e*.11,-.08,-HR*.96,.066,.066,.066,true);T(band,0,-.09,-HR*1.04,.026,.026,.026)}
   if(style==='bob')for(const e of [-1,0,1])T(L.hair,e*.1,-.105,-.09-(e?0:.04),.085,.075,.08,true);
   if(style==='short')for(const x of [-.09,-.03,.03,.09])T(L.hair,x,-.062,-.148+Math.abs(x)*.25,.038,.052,.038);
+  if(L.walk){hd.scale.setScalar(1.04);return hd}
   /* ヘルメット（大きめ・少し後ろにかぶる） */
   const hm=new THREE.Group();hm.position.copy(P([0,.07,-.012]));hm.rotation.x=-.2;hd.add(hm);
   ink(add3(hm,dome,L.helmet,null,[HR*1.22,HR*1.05,HR*1.3]));
@@ -751,7 +761,7 @@ function makeRider(L){
   mats[L.skin]||=new THREE.MeshToonMaterial({color:L.skin,gradientMap:skinSteps,side:THREE.DoubleSide});
   const g3=new THREE.Group();g3.rotation.order='YXZ';const wheels=bike(g3,L);
   const sh=new THREE.Mesh(new THREE.CircleGeometry(1,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.scale.set(.32,.65,1);sh.position.y=-.03;g3.add(sh);
-  const legs=[-1,1].map(sd=>({sd,thigh:mk(g3,.08,L.skin,.05),short:mk(g3,.091,'#262b38',.071),hem:mk(g3,.073,L.band?'#214c34':L.trim,.071),calf:mk(g3,.054,L.skin,.031),sock:mk(g3,.039,'#ffffff',.037),shoe:mk(g3,.052,'#2b2d38',.04),sole:mk(g3,.022,'#eef0f4')}));
+  const legs=[-1,1].map(sd=>({sd,thigh:mk(g3,.08,L.skin,.05),short:mk(g3,.091,'#262b38',.071),hem:mk(g3,.073,L.band?'#214c34':L.trim,.071),calf:mk(g3,.054,L.skin,.031),sock:mk(g3,.039,'#ffffff',.037),shoe:mk(g3,.052,'#2b2d38',.04),sole:mk(g3,.022,'#1a1c22')}));
   const hip=add3(g3,ball2,'#262b38',P([0,.995,-.275]),L.male?[.14,.1,.122]:[.125,.095,.115]);inkAdd(hip,1.07);
   const up=new THREE.Group();up.position.copy(P([0,1.02,-.25]));g3.add(up);const u=new THREE.Group();u.position.copy(P([0,-1.02,.25]));up.add(u);
   torso(u,L);
@@ -759,7 +769,7 @@ function makeRider(L){
   const arms=(aero,halt)=>{const a3=new THREE.Group();u.add(a3);for(const sd of [-1,1]){const a=[sd*(L.male?.165:.14),1.25,.1],b=aero?[sd*.13,1.04,.45]:[sd*(L.male?.245:.225),1.08,.33],c=aero?[sd*.07,1.06,.76]:[sd*.22,.915,.555];if(halt&&sd<0){b[0]=-.325;b[1]=1.07;b[2]=.34}
     const mid3=a.map((v,i)=>v+(b[i]-v)*.72),at=k=>a.map((v,i)=>v+(b[i]-v)*k);
     mk(a3,.043,L.skin,.036).set(mid3,b);mk(a3,.038,L.skin,.027).set(b,c);mk(a3,.062,L.jersey,.049).set(a,mid3);
-    if(L.band){if(sd>0)mk(a3,.061,'#ffffff',.056).set(at(.49),at(.59))}else mk(a3,.053,L.trim,.052).set(at(.66),mid3);
+    if(L.band){if(sd>0)mk(a3,.0535,'#ffffff',.053).set(at(.5175),at(.5625))}else mk(a3,.053,L.trim,.052).set(at(.66),mid3);
     const h=add3(a3,ball2,'#2f3442',P(c),[.045,.042,.056]);inkAdd(h,1.12);add3(a3,ball2,L.skin,P([c[0]-sd*.03,c[1]-.012,c[2]+.032]),[.02,.018,.028])}return a3};
   const armN=arms(false),armA=L.tt?arms(true):null,armS=L.band?arms(false,true):null;
   const hd=makeHead(u,L);
@@ -784,11 +794,8 @@ function show(key,L,s,x,ph,size){
   pose(r,ph,stop,!!L.tt&&grade(s)<=0);
   for(const w of r.wheels)w.rotation.x=s/(.34*size); /* 進んだ距離だけ回る */
   const f=r.hd.userData.face,t=performance.now()/1000+f.t,gr=grade(s);
-  const ex=t%4.3<.14?'blink':stop?(t%6<1.6?'joy':'open'):gr>0?'effort':gr<0||t%9<2.2?'joy':f.base;
+  const ex=t%4.3<.14?'blink':stop?(t%6<1.6?'joy':'open'):gr>0?'effort':f.base;
   f.m.material=faceTex(f.eye,ex,f.male);
-  const w=windAt(s),own=stop||halted&&L!==ME?0:L===ME?v:(key.kmh||0)/3.6,air=own-w.along,gust=Math.min(1,Math.abs(air)/7+Math.abs(w.right)/4),tl=r.hd.userData.tail;
-  tl.rotation.x=Math.max(-.15,Math.min(1.15,air*.1))+Math.sin(t*13)*.16*gust;
-  tl.rotation.z=Math.max(-.55,Math.min(.55,-w.right*.12))+Math.sin(t*9)*.07*gust;
 }
 /* 休憩所の7人 */
 RESTERS.forEach(([m,ds,color,sit])=>{const p=along(m,ds),g3=new THREE.Group();g3.position.copy(V(p));g3.rotation.y=m*ds;scene.add(g3);
@@ -806,21 +813,97 @@ function onPhoto(){
   for(const r of ramps)ribbon(r.length-1,i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]-u[1]*3,r[i][1]+u[0]*3,r[i][2]+.02]},i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]+u[1]*3,r[i][1]-u[0]*3,r[i][2]+.02]},'#5d6366');
 }
 const LANE=1.2; /* 道路の中心から左へ（m） */
+/* コースを逆向きに歩くお姉さんと、茶色のダックスフンド */
+const walker={s:150,x:-2.1,v:1.1,phase:0};
+const peds=[{s:150,x:-2.1,sp:-1.1},{s:150,x:-2.52,sp:-1.1}]; /* よける対象：お姉さんと犬 */
+function walk(gap){walker.s=wrap(walker.s-walker.v*gap);walker.phase+=5.2*gap;let w=0; /* 柵の前後だけ少し内側へ */
+  for(const at of [LAP-22,LEG+33])w=Math.max(w,Math.min(1,(8-Math.abs(wrap(walker.s-at+LAP/2)-LAP/2))/4));
+  const x=-2.1+.75*w;peds.forEach((o,i)=>{o.s=walker.s;o.x=x-i*.42})}
+let lady;
+function makeLady(){
+  const L={walk:true,skin:SKIN[0],hair:'#6b4423',male:false},g3=new THREE.Group(),top='#fff1d6',skirt='#4f74b8',fur='#8a4f28',ear='#5f3418';
+  mats[L.skin]||=new THREE.MeshToonMaterial({color:L.skin,gradientMap:skinSteps,side:THREE.DoubleSide});
+  const sh=(x,z,a,b)=>{const m=new THREE.Mesh(new THREE.CircleGeometry(1,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false}));m.rotation.x=-Math.PI/2;m.scale.set(a,b,1);m.position.set(-x,.005,z);g3.add(m)};
+  sh(0,0,.24,.24);sh(-.42,.3,.15,.34);
+  const legs=[-1,1].map(e=>({e,leg:mk(g3,.062,L.skin,.038),shoe:mk(g3,.052,'#b5563c',.04)}));
+  inkAdd(add3(g3,new THREE.CylinderGeometry(.115,.21,.42,28),skirt,P([0,.73,0])),1.05);
+  mk(g3,.11,top,.125).set([0,.9,0],[0,1.22,0]);
+  add3(g3,ball2,top,P([0,1.22,0]),[.15,.09,.11]);
+  mk(g3,.036,L.skin,.033).set([0,1.24,0],[0,1.36,0]);
+  const arms=[-1,1].map(e=>({e,up:mk(g3,.05,top,.038),low:mk(g3,.032,L.skin,.025),hand:add3(g3,ball2,L.skin,P([0,0,0]),[.03,.03,.035])}));
+  const u=new THREE.Group();u.position.copy(P([0,-.06,-.315]));g3.add(u);makeHead(u,L);
+  /* 犬（長い胴と短い足、たれ耳） */
+  const dog=new THREE.Group();dog.position.copy(P([-.42,0,.3]));g3.add(dog);
+  const D=(c,x,y,z,a,b,d)=>{const m=add3(dog,ball2,c,P([x,y,z]),[a,b,d]);inkAdd(m,1.08);return m};
+  mk(dog,.088,fur,.095).set([0,.2,-.24],[0,.21,.17]);D(fur,0,.2,-.24,.09,.09,.09);D(fur,0,.215,.17,.097,.1,.097);
+  mk(dog,.055,fur,.05).set([0,.24,.18],[0,.34,.27]);
+  D(fur,0,.36,.29,.083,.08,.085);
+  mk(dog,.045,fur,.026).set([0,.345,.33],[0,.32,.45]);D('#1c1210',0,.325,.46,.022,.02,.02);
+  for(const e of [-1,1]){D(ear,e*.085,.33,.26,.025,.08,.048);add3(dog,ball2,'#150c08',P([e*.038,.385,.366]),[.013,.015,.01])}
+  const collar=mk(dog,.06,'#d6303a',.06);collar.set([0,.275,.212],[0,.295,.228]);
+  const paws=[[-1,-.2],[1,-.2],[-1,.15],[1,.15]].map(([e,z])=>({e,z,leg:mk(dog,.032,fur,.026),paw:add3(dog,ball2,ear,P([0,0,0]),[.032,.024,.045])}));
+  const tail=mk(dog,.028,fur,.008);
+  const leash=mk(g3,.006,'#d6303a',.006);
+  toon(g3);scene.add(g3);return{g3,legs,arms,paws,tail,leash};
+}
+function showLady(){
+  const r=lady||=makeLady(),ph=walker.phase,h=head(walker.s),p=side(walker.s,peds[0].x);
+  r.g3.visible=true;r.g3.position.set(p[0],elev(walker.s)+.04,-p[1]);r.g3.rotation.set(0,Math.atan2(h[0],-h[1])+Math.PI,0);
+  for(const l of r.legs){const q=ph+(l.e>0?Math.PI:0),f=[l.e*.075,.05+Math.max(0,Math.cos(q))*.06,Math.sin(q)*.22];
+    l.leg.set([l.e*.07,.72,0],f);l.shoe.set([f[0],f[1]-.015,f[2]-.03],[f[0],f[1]-.025,f[2]+.09])}
+  let hold;
+  for(const a of r.arms){const sw=a.e<0?0:Math.sin(ph)*.14,s0=[a.e*.15,1.2,0],el=[a.e*.22,.98,a.e<0?.04:sw*.5],w=[a.e*.24,a.e<0?.8:.77,a.e<0?.14:sw];
+    a.up.set(s0,el);a.low.set(el,w);a.hand.position.copy(P(w));if(a.e<0)hold=w}
+  for(const q of r.paws){const k=ph*2+(q.e*q.z>0?0:Math.PI),f=[q.e*.06,.025+Math.max(0,Math.cos(k))*.04,q.z+Math.sin(k)*.07];q.leg.set([q.e*.055,.17,q.z],f);q.paw.position.copy(P([f[0],f[1],f[2]+.015]))}
+  r.tail.set([0,.23,-.31],[Math.sin(ph*3)*.07,.38,-.43]);
+  r.leash.set(hold,[-.42,.29,.52]);
+}
+/* よけ方：前の走者を抜くときは横にずれる。柵の前後は柱のすき間を通る */
+let meOff=0;
+function steer(gap){
+  const near=npc.filter(n=>{n.sp=n.ps===undefined||!gap?0:(wrap(n.s-n.ps+LAP/2)-LAP/2)/gap;n.ps=n.s;
+    const m=wrap(n.s-d+LAP/2)-LAP/2;if(Math.abs(m)<100)return true;n.off=0;return false});
+  const self={s:d,x:LANE,off:meOff,to:meTo,sp:v},all=[...near,self];
+  for(const r of all){
+    if(r===self&&v<.3)continue; /* 止まっているときは動かない */
+    const block=[...all,...peds].filter(o=>{if(o===r)return false;const m=wrap(o.s-r.s+LAP/2)-LAP/2;return r.sp>o.sp+.2&&m>-2.5&&m<Math.max(10,(r.sp-o.sp)*4) /* ゆっくり動くので早めによけ始める */});
+    /* 基本は右側（道路の中央寄り）から抜く。右に場所がないときだけ左へ */
+    const bx=o=>o.x+(o.off||0);let q=0;
+    for(;;){const hit=block.filter(o=>bx(o)-(r.x+q)<.7&&r.x+q-bx(o)<1.1);if(!hit.length)break;q=Math.min(...hit.map(bx))-.75-r.x}
+    if(r.x+q<-1.2)q=[.9,1.5].find(k=>r.x+k<=2.4&&block.every(o=>Math.abs(bx(o)-r.x-k)>=.7))??-1.2-r.x;
+    r.to=q;
+    {const e=r.to-(r.off||0),step=Math.min(Math.abs(e)*gap*1.5,.7*gap);r.off=(r.off||0)+Math.sign(e)*step} /* 横移動は毎秒0.7mまで */
+    if(r===self)meOff=r.off;
+  }
+  if(v>=.3)meTo=self.to;
+}
+let meTo=0;
+function clearGate(s,x){
+  for(const [at,post] of [[LAP-22,false],[LEG+33,true]]){
+    const m=Math.abs(wrap(s-at+LAP/2)-LAP/2),w=Math.max(0,Math.min(1,(24-m)/20));
+    if(w)x+=((post&&x>1.25?1.9:Math.min(x,.3))-x)*w;
+  }
+  return x;
+}
 function view(){
   const fw=head(d),me=pos(d);
-  const mp=side(d,LANE);cam=front?[mp[0]+fw[0]*2.9-fw[1]*.55,mp[1]+fw[1]*2.9+fw[0]*.55]:[me[0]-fw[0]*5.4,me[1]-fw[1]*5.4];
-  dir=front?unit(cam,mp):fw;eye=elev(d)+(front?1.35:2.35);
+  const front=camMode===1,mx=clearGate(d,LANE+meOff),mp=side(d,mx);
+  if(front){cam=[mp[0]+fw[0]*3.4-fw[1]*.65,mp[1]+fw[1]*3.4+fw[0]*.65];dir=unit(cam,mp);eye=elev(d)+1.5}
+  else if(camMode===2){cam=side(d,mx-4.6);dir=[-fw[1],fw[0]];eye=elev(d)+1.6}
+  else{const back=camMode===3?9.5:5.4;cam=[me[0]-fw[0]*back,me[1]-fw[1]*back];dir=fw;eye=elev(d)+(camMode===3?5.2:2.35)}
   camera.position.set(cam[0],eye,-cam[1]);camera.lookAt(cam[0]+dir[0],eye,-cam[1]-dir[1]);
   far.position.set(cam[0],0,-cam[1]);const a=wrap(d);fuji.forEach(f=>f.visible=a>LEG-6&&a<LEG+40);
   const wa=wind.from*Math.PI/180,k=Math.min(wind.ms/7,1)*.35;uni.uW.value.set(-Math.sin(wa)*k,Math.cos(wa)*k);uni.uT.value=performance.now()/1000;
   made.forEach(r=>r.g3.visible=false);
-  g.clearRect(0,0,W,H);show(ME,ME,d,LANE,phase,1);const mine=made.get(ME);if(mine)mine.hd.rotation.y=front?-.22:0;
+  g.clearRect(0,0,W,H);show(ME,ME,d,mx,phase,1.2);const mine=made.get(ME);if(mine)mine.hd.rotation.y=front?-.22:0;
   const names=[];
   const near=npc.map(n=>({n,ahead:wrap(n.s-d+20)-20})).filter(q=>q.ahead>-10&&q.ahead<80&&!(front&&q.ahead>0&&q.ahead<6)).sort((a,b)=>Math.abs(a.ahead)-Math.abs(b.ahead)).slice(0,12);
-  near.forEach(({n})=>{show(n,n.look,n.s,n.x,n.phase,n.size);if(n.team&&!names.some(q=>q.team===n.team))names.push(n)});
+  near.forEach(({n})=>{n.rx=clearGate(n.s,n.x+(n.off||0));show(n,n.look,n.s,n.rx,n.phase,n.size);if(n.team&&!names.some(q=>q.team===n.team))names.push(n)});
+  if(lady)lady.g3.visible=false;
+  {const a=wrap(walker.s-d+20)-20;if(a>-10&&a<80&&!(front&&a>0&&a<6)&&!(camMode===2&&Math.abs(a)<3))showLady()}
   ren.render(scene,camera);
   g.textAlign='center';g.font='bold 16px sans-serif';g.lineWidth=3.2;g.strokeStyle='#fff';
-  for(const n of names){const p=side(n.s,n.x),c=toCam(p);if(c[1]<3||c[1]>35)continue;const q=F/c[1],x=W/2+c[0]*q,y=HOR+(eye-elev(n.s)-1.9)*q;g.fillStyle='#10241f';g.strokeText(n.team,x,y);g.fillText(n.team,x,y)}
+  for(const n of names){const p=side(n.s,n.rx),c=toCam(p);if(c[1]<3||c[1]>35)continue;const q=F/c[1],x=W/2+c[0]*q,y=HOR+(eye-elev(n.s)-1.9)*q;g.fillStyle='#10241f';g.strokeText(n.team,x,y);g.fillText(n.team,x,y)}
   g.textAlign='left';g.font='bold 24px sans-serif';g.fillStyle='#10241f';const gr=grade(d);
   g.fillText((Math.floor(d/LAP)+1)+'周目　勾配 '+(gr>0?'+':'')+(gr*100).toFixed(0)+'%',14,36);drawWind();panels();
 }
@@ -847,7 +930,7 @@ function frame(now){
   if(run&&demo){S.pow=180;S.cad=88;S.hr=140}
   const kg=Math.max(30,+$('kg').value||67)+8,u=Math.max(v,1); /* バイク8kg */
   if(!halted)v=Math.max(0,v+((S.pow||0)*.975/u-(run?.192*(draft?.8:1)*(v-windAt(d).along)*Math.abs(v-windAt(d).along):.192*v*v)-(v>0?.039*kg:0)-(run?kg*9.81*grade(d):0))/kg*gap);
-  if(!halted)ride(gap);draft=run&&drafting();
+  if(!halted){ride(gap);walk(gap);steer(gap)}draft=run&&drafting();
   const gv=run?Math.round(grade(d)*10000):0;
   const hw=run?Math.round(-windAt(d).along)*1000:0,key=gv+','+hw;
   if(ctl&&!busy&&key!==sent){busy=true;ctl.writeValueWithResponse(new Uint8Array([0x11,hw&255,(hw>>8)&255,gv&255,(gv>>8)&255,40,51])).then(()=>sent=key).catch(()=>{}).finally(()=>busy=false)}
