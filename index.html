@@ -46,9 +46,13 @@ small{display:block;margin-top:6px}
 <p id="saved"></p><p>Stravaにアップロードしますか？<br>ファイルを選び、種類は「バーチャルライド」にしてください。</p>
 <button id="up">Stravaにアップロード</button> <button id="close">閉じる</button>
 </dialog>
-<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版46　室内トレーナー専用。自己責任でご利用ください。</small>
+<p id="tip" hidden style="margin-top:32px;text-align:center;font-size:.85rem">このアプリは無料で使えます。気に入ったら開発を応援してください。<br><a id="tipLink" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;padding:10px 20px;border:1px solid #ffd23f;border-radius:8px;color:#ffd23f;text-decoration:none">投げ銭で応援する</a></p>
+<small style="margin-top:40px;font-size:.6rem;opacity:.7">航空写真：地理院タイル（全国最新写真・シームレス）　道路：© OpenStreetMap contributors　<a style="color:#ffd23f" href="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/15/29092/12887.jpg">写真の接続テスト</a>　版48　室内トレーナー専用。自己責任でご利用ください。</small>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+/* 投げ銭の受付ページ。下の '' の中にURLを入れると、画面の下部に表示される */
+const TIP_URL='';
+if(TIP_URL){document.getElementById('tipLink').href=TIP_URL;document.getElementById('tip').hidden=false}
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='エラー：'+e.message+'（'+e.lineno+'行）'});
 const $=id=>document.getElementById(id);
 const S={pow:null,cad:null,hr:null}, seen={};
@@ -315,9 +319,6 @@ const ends=[[mid[0],unit(mid[10],mid[0])],[mid[mid.length-1],unit(mid[mid.length
 const okTree=p=>ends.every(([e,h])=>{const x=p[0]-e[0],y=p[1]-e[1],ahead=x*h[0]+y*h[1];return Math.hypot(x,y)>90&&!(ahead>0&&ahead<350&&Math.abs(x*h[1]-y*h[0])<35)})&&pts.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>14);
 /* 南向きの左側：道に枝がかかる並木と、その奥の道 */
 const thick=[];
-for(let i=0;i<mid.length;i++)for(const m of i%2?[14.7]:[14.7,20]){const p=nrm(i,m+rnd(-.2,.5));
-  if(Math.hypot(p[0]-mid[0][0],p[1]-mid[0][1])>130&&Math.hypot(p[0]-mid[mid.length-1][0],p[1]-mid[mid.length-1][1])>130&&pts.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>4.8))
-    thick.push({p,near:true,size:rnd(.8,.95),c:['#2f6b3a','#3f7f45','#4d8a3c'][thick.length%3]})}
 const clear=[...thick];
 const fork=Math.round((mid.length-1)*.6);
 const along=(m,ds,z=0)=>{const q=nrm(fork,m),h=unit(mid[fork-1],mid[fork+1]);return[q[0]+h[0]*ds,q[1]+h[1]*ds,z]}; /* m:左(東)へ ds:進行方向へ */
@@ -356,7 +357,7 @@ function building(){ /* 北端近く、湖側の茶色い管理施設 */
 function landmarks(){
   restArea();
   building();
-  for(const [n,a,ah,h] of [[0,-150,260,55],[0,120,420,60],[1,-200,450,55]]){const [x,y]=spot(n,a,ah);pylon(x,y,h)}
+  for(const [n,a,ah,h] of [[0,-150,260,55],[0,120,420,60],[1,-90,480,66],[1,-210,430,66],[1,-238,440,66]]){const [x,y]=spot(n,a,ah);pylon(x,y,h)}
   northEnd();southEnd();
 }
 /* 車止め：北端はU字の柵、南端は緑白のポール。走る位置は空けて置く */
@@ -572,7 +573,7 @@ function bar(a,b,w,color){const p=V(a),q=V(b),d2=q.clone().sub(p),m=add3(fixed,t
 function ribbon(n,fa,fb,c,parent){const t=[];for(let i=0;i<n;i++){const a=V(fa(i)),b=V(fb(i)),e=V(fb(i+1)),f=V(fa(i+1));t.push(a,b,e,a,e,f)}return mesh(t,c,parent)}
 /* コースと土手 */
 const LM=mid.length-1,N=Math.ceil(LAP/3),S3=i=>i*LAP/N,at3=(i,m,dz=0)=>[...side(S3(i),m),elev(S3(i))+dz];
-for(const [a,b,c] of [[[4,0],[-5,6],'#5b8a42'],[[-5,6],[-13,6],'#79a85a'],[[-13,6],[-22,0],'#4f7538']])ribbon(LM,i=>nrm(i,...a),i=>nrm(i,...b),c);
+for(const [a,b,c] of [[[4,0],[-.5,3],'#7f9a3e'],[[-.5,3],[-1.4,3.6],'#9a9152'],[[-1.4,3.6],[-5,6],'#8aa446'],[[-5,6],[-13,6],'#93a957'],[[-13,6],[-22,0],'#6d8438']])ribbon(LM,i=>nrm(i,...a),i=>nrm(i,...b),c);
 ribbon(N,i=>at3(i,3,.06),i=>at3(i,-3,.06),'#55605e');
 for(const m of [2.8,-2.6])ribbon(N,i=>at3(i,m,.09),i=>at3(i,m-.2,.09),'#ffffff');
 for(const m of [3,-3])ribbon(N,i=>at3(i,m),i=>[...side(S3(i),m*(1+elev(S3(i))*.1)),0],'#4f7538');
@@ -582,8 +583,11 @@ const floor3=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000),new THREE.MeshLam
 landmarks();gates.forEach(gate);
 /* 木（まとめて描画） */
 const trees3=new THREE.Group();scene.add(trees3);
+const forkS=(()=>{const q=nrm(fork,9);let best=0,bd=1e9;for(let s=0;s<LEG;s+=2){const a=pos(s),t=Math.hypot(a[0]-q[0],a[1]-q[1]);if(t<bd){bd=t;best=s}}return best})();
+/* 写真で開けて見える所（下り坂・左へ曲がる道の周り）には、元の並木を植えない */
+function openView(p){for(let s=0;s<LEG;s+=8){if(s>=96&&Math.abs(s-forkS)>25)continue;const a=side(s,10);if(Math.hypot(p[0]-a[0],p[1]-a[1])<14)return true}return false}
 function plant(){
-  trees3.clear();const L=clear.filter(t=>!inRest(t.p)),o=new THREE.Object3D();
+  trees3.clear();const L=clear.filter(t=>!inRest(t.p)&&!openView(t.p)),o=new THREE.Object3D();
   const inst=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial(),n);trees3.add(m);return m};
   const trunk=inst(new THREE.CylinderGeometry(.14,.22,1,6),L.length),leaf=inst(new THREE.IcosahedronGeometry(1,0),L.length*3),col=new THREE.Color();
   L.forEach((t,i)=>{const k=t.size,[e,n]=t.p;o.position.set(e,1.7*k,-n);o.scale.set(1,3.4*k,1);o.updateMatrix();trunk.setMatrixAt(i,o.matrix);trunk.setColorAt(i,col.set('#6b4f3a'));
@@ -600,13 +604,101 @@ const uni={uW:{value:new THREE.Vector2()},uT:{value:0}},blade=new THREE.BufferGe
  blade.setAttribute('position',new THREE.Float32BufferAttribute(v,3));blade.setAttribute('color',new THREE.Float32BufferAttribute(c,3))}
 const gm=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
 gm.onBeforeCompile=sh=>{Object.assign(sh.uniforms,uni);sh.vertexShader='uniform vec2 uW;uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xz+=uW*(1.0+.3*sin(uT*5.0+instanceMatrix[3].x+instanceMatrix[3].z))*position.y*position.y*1.4;')};
-const NG=Math.floor(LAP/.6),grass=new THREE.InstancedMesh(blade,gm,NG*2),o3=new THREE.Object3D();
-for(let i=0;i<NG*2;i++){const s=Math.floor(i/2)*.6,m=(i%2?1:-1)*(3.45+Math.random()*.4),[e,n]=side(s,m);o3.position.set(e,elev(s),-n);o3.scale.set(1,.9+Math.random()*.25,1);o3.rotation.set((Math.random()-.5)*.5,0,(Math.random()-.5)*.5);o3.updateMatrix();grass.setMatrixAt(i,o3.matrix)}
-scene.add(grass);
+const chunks=[],o3=new THREE.Object3D(); /* {mesh,at,far}：カメラから遠い区画は描かない */
+for(let c=0;c<LAP;c+=100){
+  const n=Math.ceil(Math.min(100,LAP-c)/.6),grass=new THREE.InstancedMesh(blade,gm,n*2);
+  for(let i=0;i<n*2;i++){const s=c+Math.floor(i/2)*.6,m=(i%2?1:-1)*(3.45+Math.random()*.4),[e,nn]=side(s,m);o3.position.set(e,elev(s),-nn);o3.scale.set(1,.9+Math.random()*.25,1);o3.rotation.set((Math.random()-.5)*.5,0,(Math.random()-.5)*.5);o3.updateMatrix();grass.setMatrixAt(i,o3.matrix)}
+  grass.frustumCulled=false;scene.add(grass);chunks.push({mesh:grass,at:side(c+50,0),far:230});
+}
+/* ===== 実際の写真（スタートから100mおき）に合わせた景色 ===== */
+const CONES=[305,630,870,1104,1470]; /* 道の真ん中の注意看板（m） */
+{
+  let seed=7;const R01=()=>(seed=(seed*16807)%2147483647)/2147483647,U=(a,b)=>a+R01()*(b-a),pick=a=>a[Math.floor(R01()*a.length)];
+  const store=new Map(),V3=THREE.Vector3;
+  const put=(type,s,m,y,sc,color,lean)=>{const [e,n]=side(s,m),key=Math.floor(s/150)+type;
+    if(!store.has(key))store.set(key,{type,at:side(Math.floor(s/150)*150+75,0),list:[]});
+    const dir=lean?new V3(lean[0],1,lean[1]).normalize():null,at=new V3(e,y,-n);
+    if(dir)at.addScaledVector(dir,sc[1]/2);else if(type==='stem')at.y+=sc[1]/2;
+    store.get(key).list.push({at,sc,color,dir})};
+  const ok=(s,m)=>{const q=side(s,m);return pts.every(p=>Math.hypot(p[0]-q[0],p[1]-q[1])>Math.min(m,8)-.5)&&!inRest(q)};
+  const bare=(s,m,h)=>{const c=pick(['#5f5148','#6e5f53','#4d423c','#7d6e60']);put('stem',s,m,0,[.14,h*.75,.14],c,[U(-.08,.08),U(-.08,.08)]);
+    for(let i=0;i<11;i++){const y=U(h*.3,h*.75),l=U(1.2,2.8),lean=[U(-1.3,1.3),U(-1.3,1.3)];put('stem',s,m,y,[.04,l,.04],c,lean);
+      if(i%2)put('stem',s+U(-1,1),m+U(-1,1),y+U(.5,1.4),[.018,U(.8,1.6),.018],c,[U(-1.6,1.6),U(-1.6,1.6)])}};
+  const green=(s,m,h,cols)=>{put('stem',s,m,0,[.16,h*.55,.16],'#574536');for(let i=0;i<6;i++){const r=U(.8,1.5);put('leaf',s+U(-1.3,1.3),m+U(-.9,.9),U(h*.3,h*.85),[r,r*.85,r],pick(cols))}};
+  const bush=(s,m,cols)=>{const r=U(.45,1.0);put('leaf',s,m,r*.6,[r,r*U(.7,1.1),r],pick(cols))};
+  const reeds=(s,m)=>{for(let i=0;i<5;i++)put('stem',s+U(-1.5,1.5),m+U(-.4,.5),0,[.018,U(.7,1.6),.018],pick(['#b59c68','#a48a58','#c7b283','#8d7348']),[U(-.35,.35),U(-.35,.35)])};
+  const DARK=['#2d5230','#35602f','#27472b','#49703a'],DRY=['#6d6236','#7c5b35','#5a5a32','#8a6f42','#3f5a30'];
+  for(let s=0;s<LEG;s+=3){
+    const nearFork=Math.abs(s-forkS)<14,bamboo=s>forkS+45&&s<forkS+290,poles=s>=690&&s<800,merge=s>=96&&s<228;
+    if(s<96){ /* 下り坂：低い枯れ草と冬の木、湖の方が見える */
+      if(R01()<.5&&ok(s,U(9,16)))bare(s,U(11,18),U(3.5,6));
+      for(let i=0;i<2;i++){const m=U(7,14);if(ok(s,m))bush(s,m,DRY)}
+    }else if(merge){ /* 合流注意の並木と、その奥の道 */
+      if(s>=146&&s<216&&s%9<3)green(s,4.9,U(6,7.5),['#8a9a35','#a4a93c','#6f8a33','#b3a542']);
+      if(ok(s,14)){bush(s,14+U(0,2),DRY);if(R01()<.4)bare(s,U(13,17),U(4,6))}
+    }else if(nearFork){ /* 左へ曲がる道：ひらけた所 */
+      if(R01()<.35&&ok(s,15))bare(s,U(14,18),U(3,5));
+    }else if(bamboo){ /* 竹林 */
+      for(let i=0;i<9;i++){const m=U(4.6,9);if(!ok(s,m))continue;const h=U(5.5,8.5),sd=s+U(-1.5,1.5);put('stem',sd,m,0,[.05,h,.05],'#7f8f45',[U(-.06,.06),U(-.12,.04)]);
+        for(let j=0;j<4;j++)put('leaf',sd+U(-.6,.6),m+U(-.7,.5),U(h*.15,h),[U(.45,.8),U(.2,.38),U(.45,.8)],pick(['#55763a','#6a8a3f','#486634','#7d9848']))}
+    }else if(poles){ /* 細い幹が並ぶ生け垣 */
+      for(let i=0;i<5;i++)put('stem',s+i*.6,4.6+U(-.25,.25),0,[.07,U(3.6,4.4),.07],'#5c5046',[U(-.12,.12),U(-.12,.12)]);
+      for(let i=0;i<5;i++)put('leaf',s+U(-1.5,1.5),U(4.4,5.6),U(3.6,5.8),[U(.8,1.3),U(.7,1.1),U(.8,1.3)],pick(['#4c6b34','#6d7f36','#3a5a30','#8a8a3a']));
+    }else{ /* 雑木林：枯れ枝と常緑樹が混ざる */
+      if(ok(s,4.5)){reeds(s,4.4);bush(s+U(-1,1),U(5,6),DRY)}
+      const m=U(6,8.5);if(ok(s,m)){if(R01()<.55)bare(s,m,U(6,9.5));else green(s,m,U(5,7.5),DARK)}
+      const m2=U(9.5,13.5);if(ok(s,m2)){if(R01()<.45)bare(s,m2,U(6,9));else green(s,m2,U(6,8),DARK);bush(s,m2-1.5,DRY)}
+      if(s%150<3&&ok(s,6))bare(s,4.9,U(8,10)); /* 道にかかる大きな枝 */
+    }
+  }
+  for(let i=0;i<26;i++){const r=U(1,1.7);put('leaf',1712+U(-5,5),U(3.4,6.5),U(4.6,8.5),[r,r*.7,r],pick(['#1f3d24','#27472b','#2d5230']))} /* 1700m：道に張り出す常緑樹 */
+  put('stem',1712,6.4,0,[.35,6,.35],'#463628',[-.25,0]);
+  const geo={stem:new THREE.CylinderGeometry(.6,1,1,5),leaf:new THREE.IcosahedronGeometry(1,0)},col=new THREE.Color(),q=new THREE.Quaternion(),Y=new V3(0,1,0);
+  store.forEach(({type,at,list})=>{const m=new THREE.InstancedMesh(geo[type],new THREE.MeshLambertMaterial(),list.length);
+    list.forEach((t,i)=>{o3.position.copy(t.at);o3.scale.set(...t.sc);o3.rotation.set(0,0,0);if(t.dir)o3.quaternion.copy(q.setFromUnitVectors(Y,t.dir));else o3.rotation.y=i;o3.updateMatrix();m.setMatrixAt(i,o3.matrix);m.setColorAt(i,col.set(t.color))});
+    m.frustumCulled=false;scene.add(m);chunks.push({mesh:m,at,far:480})});
+}
+/* 看板・路面表示・柵・階段 */
+{
+  const board=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x);return new THREE.CanvasTexture(c)};
+  const flat=(tex,w,h,extra)=>new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide,...extra}));
+  const place=(s,m,z=0)=>{const [e,n]=side(s,m),h=head(s),g3=new THREE.Group();g3.position.set(e,elev(s)+z,-n);g3.rotation.y=Math.atan2(h[0],-h[1])+Math.PI;scene.add(g3);return g3};
+  const sign=board(256,384,x=>{x.fillStyle='#f4f5f2';x.fillRect(0,0,256,384);x.strokeStyle='#c4353a';x.lineWidth=11;x.beginPath();x.arc(80,90,56,0,7);x.stroke();
+    x.strokeStyle='#223';x.lineWidth=6;for(const cx of [58,106]){x.beginPath();x.arc(cx,112,17,0,7);x.stroke()}x.beginPath();x.moveTo(58,112);x.lineTo(80,82);x.lineTo(106,112);x.moveTo(72,82);x.lineTo(98,74);x.stroke();
+    x.strokeStyle='#c4353a';x.lineWidth=10;x.beginPath();x.moveTo(40,52);x.lineTo(120,130);x.stroke();
+    x.fillStyle='#16202a';x.font='bold 30px sans-serif';x.textAlign='center';[...'自転車のスピード'].forEach((c,i)=>x.fillText(c==='ー'?'｜':c,218,44+i*31));[...'出しすぎ注意'].forEach((c,i)=>x.fillText(c,174,56+i*33));
+    x.font='18px sans-serif';x.fillText('道路はマナーを守って',96,300);x.fillText('利用しましょう',96,326)});
+  for(const s of CONES){const g3=place(s,0);
+    const add=(geo,c,y)=>{const m=add3(g3,geo,c);m.position.y=y;return m};
+    add(new THREE.BoxGeometry(.46,.06,.46),'#23262a',.03);add(new THREE.CylinderGeometry(.05,.17,.78,14),'#e2482c',.44);add(new THREE.CylinderGeometry(.045,.045,.1,10),'#e8eef2',.9);
+    const b=flat(sign,.36,.54);b.position.set(0,.36,.19);b.rotation.x=-.1;g3.add(b)}
+  /* 800m：道の中央の短い白線 */
+  for(const s of [806,816])poly([[s,.08],[s+4,.08],[s+4,-.08],[s,-.08]].map(([a,m])=>[...side(a,m),elev(a)+.1]),'#e8e8e2');
+  /* 左の道の手前の「最徐行」 */
+  const slow=board(256,1024,x=>{x.fillStyle='#eef0ec';x.textAlign='center';x.font='bold 120px sans-serif';
+    [['最',1010],['徐',660],['行',310]].forEach(([c,y])=>{x.save();x.translate(128,y);x.scale(1,2.4);x.fillText(c,0,0);x.restore()});
+    for(let i=0;i<9;i++)for(const xx of [2,204])x.fillRect(xx,40+i*110,50,26)});
+  {const g3=place(forkS-14,0),m=flat(slow,3.6,16,{transparent:true,depthWrite:false});m.rotation.x=-Math.PI/2;m.position.y=.11;g3.add(m)}
+  const at=(s,m,z=0)=>[...side(s,m),elev(s)+z];
+  /* 右の土手を上る階段と手すり（土手は右5mから14mにかけて高さ6m） */
+  for(let k=0;k<14;k++){const m=-5-k*.69,z=elev(forkS)+k*.46+.2;bar([...side(forkS-1,m),z],[...side(forkS+1,m),z],.34,'#8d908c')}
+  for(const ds of [-1.05,1.05]){for(let k=0;k<14;k+=3){const m=-5-k*.69;bar([...side(forkS+ds,m),k*.46+.25],[...side(forkS+ds,m),k*.46+1.15],.07,'#c9d0d4')}
+    bar([...side(forkS+ds,-5),1.15],[...side(forkS+ds,-14),7.1],.08,'#c9d0d4')}
+  bar(at(forkS+13,4.4),at(forkS+13,4.4,5),.14,'#c9d0d4');bar(at(forkS+12.4,4.4,3.9),at(forkS+13.6,4.4,3.9),.5,'#6f777d');
+  /* 100〜150m：U字の柵、合流注意、カーブミラー、白いガードレール */
+  for(let i=0;i<5;i++){const a=106+i*6,m=3.25;for(const s of [a,a+4.2])bar(at(s,m),at(s,m,.85),.08,'#d5dadd');bar(at(a,m,.85),at(a+4.2,m,.85),.08,'#d5dadd');bar(at(a,m,.45),at(a+4.2,m,.45),.06,'#d5dadd')}
+  bar(at(139,3.7),at(139,3.7,2.7),.11,'#d8682a');{const g3=place(139,3.7,2.8),d2=add3(g3,new THREE.CylinderGeometry(.38,.38,.08,20),'#d8682a');d2.rotation.x=Math.PI/2;const f=add3(g3,new THREE.CylinderGeometry(.31,.31,.02,20),'#bcd4e4');f.rotation.x=Math.PI/2;f.position.z=.06}
+  bar(at(143,3.6),at(143,3.6,2.5),.07,'#9aa0a4');{const g3=place(143,3.6,2.05),m=flat(board(96,384,x=>{x.fillStyle='#f2c81e';x.fillRect(0,0,96,384);x.fillStyle='#151515';x.textAlign='center';x.font='bold 74px sans-serif';[...'合流注意'].forEach((c,i)=>x.fillText(c,48,82+i*92))}),.28,1.1);m.position.z=.06;g3.add(m)}
+  for(const s of [145,148.5])bar(at(s,3.9),at(s,3.9,.7),.1,'#eceeee');bar(at(144,3.9,.65),at(150,3.9,.65),.22,'#eceeee');
+  for(let s=120;s<228;s+=6){const a=s<140?4:6.5,b=s<140?a:6.5;poly([at(s,b),at(s+6,b),[...side(s+6,11.5),elev(s+6)],[...side(s,11.5),elev(s)]].map(q=>[q[0],q[1],q[2]+.02]),'#5d6366')}
+  for(const s of [108,114,120]){for(const d of [-.6,.6])bar(at(s+d,12),at(s+d,12,.9),.22,'#6d5640');bar(at(s-.6,12,.75),at(s+.6,12,.75),.5,'#dfe6d8')}
+}
 /* 山並みと富士山（カメラについてくる遠景） */
 const far=new THREE.Group();scene.add(far);
 function peak(az,r,h,rad,c,seg=7){const a=az*Math.PI/180,m=new THREE.Mesh(new THREE.ConeGeometry(rad,h,seg),new THREE.MeshBasicMaterial({color:c,fog:false}));m.position.set(Math.sin(a)*r,h/2,-Math.cos(a)*r);far.add(m);return m}
 for(let a=213;a<=335;a+=7){peak(a,3000,120+45*Math.sin(a),330,'#8ea6bd');peak(a+3,2800,75+25*Math.sin(a*3),260,'#7490a8')}
+{const tower=(az,r,w,h,c)=>{const a=az*Math.PI/180,m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),new THREE.MeshBasicMaterial({color:c,fog:false}));m.position.set(Math.sin(a)*r,h/2,-Math.cos(a)*r);far.add(m)};
+  tower(158,2900,70,300,'#7f9dbb');for(const [az,h] of [[150,90],[153,120],[164,80],[167,105]])tower(az,2950,55,h,'#90abc4')}
 const fuji=[peak(235,3300,260,330,'#6d84ad',24),peak(235,3290,80,103,'#f4f7fb',24)];fuji[1].position.y=222;
 /* 走者 */
 const cmats={},hex6=c=>c.length===4?'#'+[...c.slice(1)].map(x=>x+x).join(''):c,dim=(c,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex6(c).substr(i,2),16)*k).toString(16).padStart(2,'0')).join('');
@@ -813,6 +905,10 @@ function onPhoto(){
   for(const r of ramps)ribbon(r.length-1,i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]-u[1]*3,r[i][1]+u[0]*3,r[i][2]+.02]},i=>{const u=unit(r[0],r[r.length-1]);return[r[i][0]+u[1]*3,r[i][1]-u[0]*3,r[i][2]+.02]},'#5d6366');
 }
 const LANE=1.2; /* 道路の中心から左へ（m） */
+const train=new THREE.Group();scene.add(train);
+for(let i=0;i<8;i++){const car=(w,h,d,c,y)=>{const m=add3(train,new THREE.BoxGeometry(w,h,d),c);m.position.set(i*20.4-71,y,0)};
+  car(19.8,3.4,3,'#d9dde0',1.7);car(19.9,.55,3.08,'#ee7a22',1.15);car(19.9,.22,3.08,'#7a4a2a',.7);car(17,.95,3.06,'#2f3d4d',2.35);car(19,.4,2.6,'#9aa2a8',3.55)}
+function runTrain(){const a=((performance.now()/1000*19)%1100)-550,p=spot(0,a,300,9.3),h=ends[0][1];train.visible=Math.abs(a)<400;train.position.set(p[0],p[2],-p[1]);train.rotation.y=Math.atan2(h[0],-h[1])}
 /* コースを逆向きに歩くお姉さんと、茶色のダックスフンド */
 const walker={s:150,x:-2.1,v:1.1,phase:0};
 const peds=[{s:150,x:-2.1,sp:-1.1},{s:150,x:-2.52,sp:-1.1}]; /* よける対象：お姉さんと犬 */
@@ -904,6 +1000,8 @@ function clearGate(s,x){
     const m=Math.abs(wrap(s-at+LAP/2)-LAP/2),w=Math.max(0,Math.min(1,(24-m)/20));
     if(w)x+=((post&&x>1.25?1.9:Math.min(x,.3))-x)*w;
   }
+  for(const at of CONES){const m=Math.abs(wrap(s-at+LAP/2)-LAP/2),w=Math.max(0,Math.min(1,(14-m)/10));
+    if(w&&Math.abs(x)<.85)x+=((x>=0?.85:-.85)-x)*w}
   return x;
 }
 function view(){
@@ -913,7 +1011,8 @@ function view(){
   else if(camMode===2){cam=side(d,mx-3.9);dir=[-fw[1],fw[0]];eye=elev(d)+1.6}
   else{const back=camMode===3?8:4.5;cam=[me[0]-fw[0]*back,me[1]-fw[1]*back];dir=fw;eye=elev(d)+(camMode===3?4.4:2.1)}
   camera.position.set(cam[0],eye,-cam[1]);camera.lookAt(cam[0]+dir[0],eye,-cam[1]-dir[1]);
-  far.position.set(cam[0],0,-cam[1]);const a=wrap(d);fuji.forEach(f=>f.visible=a>LEG-6&&a<LEG+40);
+  far.position.set(cam[0],0,-cam[1]);
+  for(const c of chunks)c.mesh.visible=Math.hypot(c.at[0]-cam[0],c.at[1]-cam[1])<c.far;runTrain();const a=wrap(d);fuji.forEach(f=>f.visible=a>LEG-6&&a<LEG+40);
   const wa=wind.from*Math.PI/180,k=Math.min(wind.ms/7,1)*.35;uni.uW.value.set(-Math.sin(wa)*k,Math.cos(wa)*k);uni.uT.value=performance.now()/1000;
   made.forEach(r=>r.g3.visible=false);
   g.clearRect(0,0,W,H);show(ME,ME,d,mx,phase,1);const mine=made.get(ME);if(mine)mine.hd.rotation.y=front?-.22:0;
